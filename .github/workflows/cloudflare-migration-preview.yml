@@ -1,0 +1,101 @@
+name: Funded Cloudflare migration preview
+
+on:
+  push:
+    branches:
+      - infra/cloudflare-pages-preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: funded-cloudflare-migration-preview
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  preview:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_API_URL: https://api.acgfunded.com
+      PREVIEW_ORIGIN: https://cloudflare-preview.acg-funded-frontend.pages.dev
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build with existing GitHub secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_FINNHUB_KEY: ${{ secrets.VITE_FINNHUB_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing required build variable: $key"
+              exit 1
+            fi
+          done
+          npm run build
+          test -s dist/index.html
+
+      - name: Verify OVH endpoint readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "$VITE_API_URL/health")
+          test "$status" = 200
+
+      - name: Check Cloudflare deployment credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $key"
+              exit 1
+            fi
+          done
+
+      - name: Upload to isolated preview branch only
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=acg-funded-frontend --branch=cloudflare-preview --commit-hash=${{ github.sha }}
+
+      - name: Smoke test preview routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 20 "$PREVIEW_ORIGIN/" -o /tmp/funded-home.html
+          curl -fsS --max-time 20 "$PREVIEW_ORIGIN/auth/callback" -o /tmp/funded-callback.html
+          cmp /tmp/funded-home.html /tmp/funded-callback.html
+
+      - name: Verify preview CORS against existing OVH API
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 -D /tmp/funded-cors.txt -o /dev/null -H "Origin: $PREVIEW_ORIGIN" "$VITE_API_URL/health"
+          tr -d '\r' </tmp/funded-cors.txt | grep -iFx "access-control-allow-origin: $PREVIEW_ORIGIN"
+
