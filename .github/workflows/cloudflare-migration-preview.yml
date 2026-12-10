@@ -101,7 +101,7 @@ jobs:
 
   browser-preview:
     needs: preview
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     env:
       PREVIEW_ORIGIN: https://cloudflare-preview.acg-funded-frontend.pages.dev
