@@ -99,3 +99,78 @@ jobs:
           curl -fsS --max-time 20 -D /tmp/funded-cors.txt -o /dev/null -H "Origin: $PREVIEW_ORIGIN" "$VITE_API_URL/health"
           tr -d '\r' </tmp/funded-cors.txt | grep -iFx "access-control-allow-origin: $PREVIEW_ORIGIN"
 
+  browser-preview:
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      PREVIEW_ORIGIN: https://cloudflare-preview.acg-funded-frontend.pages.dev
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix /tmp/funded-browser --no-audit --no-fund playwright@1.58.2
+          /tmp/funded-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Browser acceptance without customer or payment mutations
+        run: |
+          node <<'JS'
+          const { chromium } = require('/tmp/funded-browser/node_modules/playwright');
+          const assert = require('node:assert/strict');
+          const base = process.env.PREVIEW_ORIGIN;
+          (async () => {
+            const browser = await chromium.launch({headless:true});
+            try {
+              for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
+                const context = await browser.newContext({viewport, isMobile:viewport.width<500, hasTouch:viewport.width<500});
+                const unexpected = [];
+                await context.route('**/*', async route => {
+                  const req = route.request();
+                  const url = new URL(req.url());
+                  if (['GET','HEAD','OPTIONS'].includes(req.method())) return route.continue();
+                  if (url.origin === 'https://api.acgfunded.com' && url.pathname === '/api/payments/quote' && req.method()==='POST') return route.continue();
+                  if (url.origin === 'https://api.acgfunded.com' && url.pathname === '/api/analytics/events') return route.fulfill({status:204,headers:{'access-control-allow-origin':base}});
+                  unexpected.push(url.origin+url.pathname);
+                  return route.abort();
+                });
+                const page = await context.newPage();
+                const heading = name => page.getByRole('heading',{name,exact:true});
+                const visibleButton = name => page.getByRole('button',{name,exact:true}).filter({visible:true}).first();
+                await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+                await heading('Build Your Challenge').first().waitFor({state:'visible',timeout:30000});
+                console.log(viewport.width+': homepage and challenge builder rendered');
+                const quoteResponse = page.waitForResponse(r=>r.url()==='https://api.acgfunded.com/api/payments/quote' && r.request().method()==='POST',{timeout:30000});
+                await visibleButton('Start Your Challenge').click({timeout:15000});
+                await heading('Complete your challenge').waitFor({timeout:15000});
+                const quote = await quoteResponse;
+                assert.equal(quote.status(),200,'Live authoritative price quote must return 200');
+                const acceptPrice = visibleButton('Accept current price');
+                await Promise.race([page.locator('#checkout-email').waitFor({state:'visible'}),acceptPrice.waitFor({state:'visible'})]);
+                if(await acceptPrice.isVisible()) throw new Error('Checkout price mismatch requires review');
+                await page.locator('#checkout-email').waitFor({state:'visible'});
+                assert.equal(await page.locator('#checkout-email').isEditable(),true);
+                assert.equal(await page.locator('#checkout-email').inputValue(),'');
+                console.log(viewport.width+': guest checkout and live price verified');
+                await page.goto(base+'/?postPurchase=dashboard',{waitUntil:'domcontentloaded'});
+                await heading('Log in to ACG').waitFor({timeout:20000});
+                await page.locator('#email').waitFor();
+                await page.locator('#password').waitFor();
+                await visibleButton('Continue with Google').waitFor();
+                await visibleButton('Forgot password?').waitFor();
+                await visibleButton('Create one').click();
+                await heading('Create your account').waitFor();
+                await page.locator('#signupEmail').waitFor();
+                await page.locator('#signupPassword').waitFor();
+                console.log(viewport.width+': login, signup and recovery controls verified');
+                await page.goto(base+'/auth/callback',{waitUntil:'domcontentloaded'});
+                await heading('Log in to ACG').waitFor({timeout:20000});
+                assert.equal(new URL(page.url()).pathname,'/');
+                assert.deepEqual(unexpected,[],'Unexpected mutating request blocked');
+                console.log(viewport.width+': empty callback safely returns to login');
+                await context.close();
+              }
+            } finally { await browser.close(); }
+          })().catch(err=>{ console.error(err.message); process.exitCode=1; });
+          JS
