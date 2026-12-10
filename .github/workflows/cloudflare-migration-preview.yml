@@ -141,10 +141,15 @@ jobs:
                 await page.goto(base+'/',{waitUntil:'domcontentloaded'});
                 await heading('Build Your Challenge').first().waitFor({state:'visible',timeout:30000});
                 console.log(viewport.width+': homepage and challenge builder rendered');
-                const quoteResponse = page.waitForResponse(r=>r.url()==='https://api.acgfunded.com/api/payments/quote' && r.request().method()==='POST',{timeout:30000});
-                await visibleButton('Start Your Challenge').click({timeout:15000});
-                await heading('Complete your challenge').waitFor({timeout:15000});
-                const quote = await quoteResponse;
+                const builder = page.locator('#challenges');
+                const start = builder.getByRole('button',{name:'Start Your Challenge',exact:true}).filter({visible:true}).first();
+                await start.waitFor({state:'visible',timeout:15000});
+                assert.equal(await start.isEnabled(),true,'Default challenge configuration must be valid');
+                const [quote] = await Promise.all([
+                  page.waitForResponse(r=>r.url()==='https://api.acgfunded.com/api/payments/quote' && r.request().method()==='POST',{timeout:30000}),
+                  start.click({timeout:15000}),
+                  heading('Complete your challenge').waitFor({timeout:20000})
+                ]);
                 assert.equal(quote.status(),200,'Live authoritative price quote must return 200');
                 const acceptPrice = visibleButton('Accept current price');
                 await Promise.race([page.locator('#checkout-email').waitFor({state:'visible'}),acceptPrice.waitFor({state:'visible'})]);
@@ -172,5 +177,5 @@ jobs:
                 await context.close();
               }
             } finally { await browser.close(); }
-          })().catch(err=>{ console.error(err.message); process.exitCode=1; });
+          })().catch(err=>{ console.error(err.stack || err.message); process.exitCode=1; });
           JS
