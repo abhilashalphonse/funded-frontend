@@ -135,14 +135,6 @@ const GoogleMark = (
   </svg>
 );
 
-function TrustLine() {
-  return (
-    <p className="mt-6 text-center text-[11.5px] text-neutral-600">
-      Regulated infrastructure · 3M+ traders funded · $2B+ paid out
-    </p>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /*  Login                                                               */
 /* ------------------------------------------------------------------ */
@@ -543,7 +535,6 @@ export default function Auth({ onBack = () => {}, initialView = "login", initial
             />
           )}
         </Card>
-        <TrustLine />
 
 
       </div>
