@@ -91,6 +91,10 @@ jobs:
           curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 20 "$PREVIEW_ORIGIN/" -o /tmp/funded-home.html
           curl -fsS --max-time 20 "$PREVIEW_ORIGIN/auth/callback" -o /tmp/funded-callback.html
           cmp /tmp/funded-home.html /tmp/funded-callback.html
+          curl -fsS --max-time 20 "$PREVIEW_ORIGIN/rules" -o /tmp/funded-rules.html
+          curl -fsS --max-time 20 "$PREVIEW_ORIGIN/legal/terms-and-conditions" -o /tmp/funded-terms.html
+          cmp /tmp/funded-home.html /tmp/funded-rules.html
+          cmp /tmp/funded-home.html /tmp/funded-terms.html
 
       - name: Verify preview CORS against existing OVH API
         shell: bash
@@ -120,6 +124,10 @@ jobs:
           const { chromium } = require('/tmp/funded-browser/node_modules/playwright');
           const assert = require('node:assert/strict');
           const base = process.env.PREVIEW_ORIGIN;
+          const api = 'https://api.acgfunded.com';
+          const challengeQuotePath = '/api/payments/quote';
+          const upiQuotePath = '/api/payments/upi/quote';
+          const quotePaths = new Set([challengeQuotePath, upiQuotePath]);
           (async () => {
             const browser = await chromium.launch({headless:true});
             try {
@@ -130,8 +138,10 @@ jobs:
                   const req = route.request();
                   const url = new URL(req.url());
                   if (['GET','HEAD','OPTIONS'].includes(req.method())) return route.continue();
-                  if (url.origin === 'https://api.acgfunded.com' && url.pathname === '/api/payments/quote' && req.method()==='POST') return route.continue();
-                  if (url.origin === 'https://api.acgfunded.com' && url.pathname === '/api/analytics/events') return route.fulfill({status:204,headers:{'access-control-allow-origin':base}});
+                  if (url.origin === api && req.method() === 'POST' && quotePaths.has(url.pathname)) {
+                    return route.continue();
+                  }
+                  if (url.origin === api && url.pathname === '/api/analytics/events') return route.fulfill({status:204,headers:{'access-control-allow-origin':base}});
                   unexpected.push(url.origin+url.pathname);
                   return route.abort();
                 });
@@ -145,12 +155,21 @@ jobs:
                 const start = builder.getByRole('button',{name:'Start Your Challenge',exact:true}).filter({visible:true}).first();
                 await start.waitFor({state:'visible',timeout:15000});
                 assert.equal(await start.isEnabled(),true,'Default challenge configuration must be valid');
-                const [quote] = await Promise.all([
-                  page.waitForResponse(r=>r.url()==='https://api.acgfunded.com/api/payments/quote' && r.request().method()==='POST',{timeout:30000}),
+                const waitForQuote = path => page.waitForResponse(
+                  response => response.url() === api + path && response.request().method() === 'POST',
+                  { timeout: 30000 },
+                );
+                const [quote, upiQuote] = await Promise.all([
+                  waitForQuote(challengeQuotePath),
+                  waitForQuote(upiQuotePath),
                   start.click({timeout:15000}),
                   heading('Complete your challenge').waitFor({timeout:20000})
                 ]);
                 assert.equal(quote.status(),200,'Live authoritative price quote must return 200');
+                assert.equal(upiQuote.status(), 200, 'Live UPI quote must return 200');
+                const { data: upiPricing } = await upiQuote.json();
+                assert.equal(upiPricing.providerCurrency, 'INR');
+                assert.ok(upiPricing.providerAmount > 0, 'UPI quote must include the INR amount');
                 const acceptPrice = visibleButton('Accept current price');
                 await Promise.race([page.locator('#checkout-email').waitFor({state:'visible'}),acceptPrice.waitFor({state:'visible'})]);
                 if(await acceptPrice.isVisible()) throw new Error('Checkout price mismatch requires review');
@@ -164,6 +183,7 @@ jobs:
                 await page.locator('#password').waitFor();
                 await visibleButton('Continue with Google').waitFor();
                 await visibleButton('Forgot password?').waitFor();
+                assert.doesNotMatch(await page.locator('body').innerText(), /Regulated infrastructure|3M\+ traders funded|\$2B\+ paid out/);
                 await visibleButton('Create one').click();
                 await heading('Create your account').waitFor();
                 await page.locator('#signupEmail').waitFor();
@@ -172,8 +192,13 @@ jobs:
                 await page.goto(base+'/auth/callback',{waitUntil:'domcontentloaded'});
                 await heading('Log in to ACG').waitFor({timeout:20000});
                 assert.equal(new URL(page.url()).pathname,'/');
-                assert.deepEqual(unexpected,[],'Unexpected mutating request blocked');
                 console.log(viewport.width+': empty callback safely returns to login');
+                await page.goto(base + '/rules', { waitUntil: 'domcontentloaded' });
+                await heading('Rules').waitFor();
+                await page.goto(base + '/legal/terms-and-conditions', { waitUntil: 'domcontentloaded' });
+                await page.getByText('ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED', { exact: true }).first().waitFor();
+                assert.deepEqual(unexpected,[],'Unexpected mutating request blocked');
+                console.log(viewport.width + ': rules and terms deep links rendered');
                 await context.close();
               }
             } finally { await browser.close(); }
