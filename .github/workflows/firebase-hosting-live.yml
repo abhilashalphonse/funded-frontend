@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VITE_API_URL: https://funded-backend-production.up.railway.app
+  VITE_API_URL: https://api.acgfunded.com
 
 jobs:
   # Reuse the same full validation job as PR CI, pinned to THIS exact commit.
