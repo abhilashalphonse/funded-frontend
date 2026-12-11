@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  VITE_API_URL: https://funded-backend-production.up.railway.app
+  VITE_API_URL: https://api.acgfunded.com
 
 jobs:
   validate:
