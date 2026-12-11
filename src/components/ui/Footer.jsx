@@ -114,7 +114,7 @@ export default function Footer() {
 
         <div className="pt-8">
           <p className="text-[11px] text-[#565A63] max-w-2xl leading-relaxed">
-            © 2026 ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED All rights reserved.
+            © 2026 ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED. All rights reserved.
           </p>
         </div>
       </div>
