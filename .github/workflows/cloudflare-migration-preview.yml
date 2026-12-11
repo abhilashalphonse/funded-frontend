@@ -88,13 +88,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 20 "$PREVIEW_ORIGIN/" -o /tmp/funded-home.html
-          curl -fsS --max-time 20 "$PREVIEW_ORIGIN/auth/callback" -o /tmp/funded-callback.html
-          cmp /tmp/funded-home.html /tmp/funded-callback.html
-          curl -fsS --max-time 20 "$PREVIEW_ORIGIN/rules" -o /tmp/funded-rules.html
-          curl -fsS --max-time 20 "$PREVIEW_ORIGIN/legal/terms-and-conditions" -o /tmp/funded-terms.html
-          cmp /tmp/funded-home.html /tmp/funded-rules.html
-          cmp /tmp/funded-home.html /tmp/funded-terms.html
+          app_bundle() {
+            curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 20 "$PREVIEW_ORIGIN$1" |
+              grep -oE '/assets/index-[A-Za-z0-9_-]+\.js'
+          }
+          expected_bundle=$(app_bundle /)
+          for route in /auth/callback /rules /legal/terms-and-conditions; do
+            actual_bundle=$(app_bundle "$route")
+            test "$actual_bundle" = "$expected_bundle"
+          done
+          curl -fsS --max-time 20 -o /dev/null "$PREVIEW_ORIGIN$expected_bundle"
 
       - name: Verify preview CORS against existing OVH API
         shell: bash
