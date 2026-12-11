@@ -1,0 +1,209 @@
+name: Funded Cloudflare migration preview
+
+on:
+  push:
+    branches:
+      - infra/cloudflare-pages-preview
+
+permissions:
+  contents: read
+
+concurrency:
+  group: funded-cloudflare-migration-preview
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
+  preview:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_API_URL: https://api.acgfunded.com
+      PREVIEW_ORIGIN: https://cloudflare-preview.acg-funded-frontend.pages.dev
+    steps:
+      - name: Checkout candidate
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build with existing GitHub secrets
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_FINNHUB_KEY: ${{ secrets.VITE_FINNHUB_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing required build variable: $key"
+              exit 1
+            fi
+          done
+          npm run build
+          test -s dist/index.html
+
+      - name: Verify OVH endpoint readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --max-time 20 --output /dev/null --write-out '%{http_code}' "$VITE_API_URL/health")
+          test "$status" = 200
+
+      - name: Check Cloudflare deployment credentials
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing GitHub Actions secret: $key"
+              exit 1
+            fi
+          done
+
+      - name: Upload to isolated preview branch only
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=acg-funded-frontend --branch=cloudflare-preview --commit-hash=${{ github.sha }}
+
+      - name: Smoke test preview routes
+        shell: bash
+        run: |
+          set -euo pipefail
+          app_bundle() {
+            curl -fsS --retry 5 --retry-all-errors --retry-delay 5 --max-time 20 "$PREVIEW_ORIGIN$1" |
+              grep -oE '/assets/index-[A-Za-z0-9_-]+\.js'
+          }
+          expected_bundle=$(app_bundle /)
+          for route in /auth/callback /rules /legal/terms-and-conditions; do
+            actual_bundle=$(app_bundle "$route")
+            test "$actual_bundle" = "$expected_bundle"
+          done
+          curl -fsS --max-time 20 -o /dev/null "$PREVIEW_ORIGIN$expected_bundle"
+
+      - name: Verify preview CORS against existing OVH API
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 -D /tmp/funded-cors.txt -o /dev/null -H "Origin: $PREVIEW_ORIGIN" "$VITE_API_URL/health"
+          tr -d '\r' </tmp/funded-cors.txt | grep -iFx "access-control-allow-origin: $PREVIEW_ORIGIN"
+
+  browser-preview:
+    needs: preview
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PREVIEW_ORIGIN: https://cloudflare-preview.acg-funded-frontend.pages.dev
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install isolated browser test runtime
+        run: |
+          npm install --prefix /tmp/funded-browser --no-audit --no-fund playwright@1.58.2
+          /tmp/funded-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Browser acceptance without customer or payment mutations
+        run: |
+          node <<'JS'
+          const { chromium } = require('/tmp/funded-browser/node_modules/playwright');
+          const assert = require('node:assert/strict');
+          const base = process.env.PREVIEW_ORIGIN;
+          const api = 'https://api.acgfunded.com';
+          const challengeQuotePath = '/api/payments/quote';
+          const upiQuotePath = '/api/payments/upi/quote';
+          const quotePaths = new Set([challengeQuotePath, upiQuotePath]);
+          (async () => {
+            const browser = await chromium.launch({headless:true});
+            try {
+              for (const viewport of [{width:1440,height:900},{width:390,height:844}]) {
+                const context = await browser.newContext({viewport, isMobile:viewport.width<500, hasTouch:viewport.width<500});
+                const unexpected = [];
+                await context.route('**/*', async route => {
+                  const req = route.request();
+                  const url = new URL(req.url());
+                  if (['GET','HEAD','OPTIONS'].includes(req.method())) return route.continue();
+                  if (url.origin === api && req.method() === 'POST' && quotePaths.has(url.pathname)) {
+                    return route.continue();
+                  }
+                  if (url.origin === api && url.pathname === '/api/analytics/events') return route.fulfill({status:204,headers:{'access-control-allow-origin':base}});
+                  unexpected.push(url.origin+url.pathname);
+                  return route.abort();
+                });
+                const page = await context.newPage();
+                const heading = name => page.getByRole('heading',{name,exact:true});
+                const visibleButton = name => page.getByRole('button',{name,exact:true}).filter({visible:true}).first();
+                await page.goto(base+'/',{waitUntil:'domcontentloaded'});
+                await heading('Build Your Challenge').first().waitFor({state:'visible',timeout:30000});
+                console.log(viewport.width+': homepage and challenge builder rendered');
+                const builder = page.locator('#challenges');
+                const start = builder.getByRole('button',{name:'Start Your Challenge',exact:true}).filter({visible:true}).first();
+                await start.waitFor({state:'visible',timeout:15000});
+                assert.equal(await start.isEnabled(),true,'Default challenge configuration must be valid');
+                const waitForQuote = path => page.waitForResponse(
+                  response => response.url() === api + path && response.request().method() === 'POST',
+                  { timeout: 30000 },
+                );
+                const [quote, upiQuote] = await Promise.all([
+                  waitForQuote(challengeQuotePath),
+                  waitForQuote(upiQuotePath),
+                  start.click({timeout:15000}),
+                  heading('Complete your challenge').waitFor({timeout:20000})
+                ]);
+                assert.equal(quote.status(),200,'Live authoritative price quote must return 200');
+                assert.equal(upiQuote.status(), 200, 'Live UPI quote must return 200');
+                const { data: upiPricing } = await upiQuote.json();
+                assert.equal(upiPricing.providerCurrency, 'INR');
+                assert.ok(upiPricing.providerAmount > 0, 'UPI quote must include the INR amount');
+                const acceptPrice = visibleButton('Accept current price');
+                await Promise.race([page.locator('#checkout-email').waitFor({state:'visible'}),acceptPrice.waitFor({state:'visible'})]);
+                if(await acceptPrice.isVisible()) throw new Error('Checkout price mismatch requires review');
+                await page.locator('#checkout-email').waitFor({state:'visible'});
+                assert.equal(await page.locator('#checkout-email').isEditable(),true);
+                assert.equal(await page.locator('#checkout-email').inputValue(),'');
+                console.log(viewport.width+': guest checkout and live price verified');
+                await page.goto(base+'/?postPurchase=dashboard',{waitUntil:'domcontentloaded'});
+                await heading('Log in to ACG').waitFor({timeout:20000});
+                await page.locator('#email').waitFor();
+                await page.locator('#password').waitFor();
+                await visibleButton('Continue with Google').waitFor();
+                await visibleButton('Forgot password?').waitFor();
+                assert.doesNotMatch(await page.locator('body').innerText(), /Regulated infrastructure|3M\+ traders funded|\$2B\+ paid out/);
+                await visibleButton('Create one').click();
+                await heading('Create your account').waitFor();
+                await page.locator('#signupEmail').waitFor();
+                await page.locator('#signupPassword').waitFor();
+                console.log(viewport.width+': login, signup and recovery controls verified');
+                await page.goto(base+'/auth/callback',{waitUntil:'domcontentloaded'});
+                await heading('Log in to ACG').waitFor({timeout:20000});
+                assert.equal(new URL(page.url()).pathname,'/');
+                console.log(viewport.width+': empty callback safely returns to login');
+                await page.goto(base + '/rules', { waitUntil: 'domcontentloaded' });
+                await heading('Rules').waitFor();
+                await page.goto(base + '/legal/terms-and-conditions', { waitUntil: 'domcontentloaded' });
+                await page.getByText('ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED', { exact: true }).first().waitFor();
+                assert.deepEqual(unexpected,[],'Unexpected mutating request blocked');
+                console.log(viewport.width + ': rules and terms deep links rendered');
+                await context.close();
+              }
+            } finally { await browser.close(); }
+          })().catch(err=>{ console.error(err.stack || err.message); process.exitCode=1; });
+          JS
