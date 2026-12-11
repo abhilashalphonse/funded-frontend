@@ -4,7 +4,7 @@ export default function PrivacyPolicy() {
   return (
     <>
       <p>
-        Welcome to ACG Funded, operated by ACG Forex Technologies Ltd. (the “Company,” “we,”
+        Welcome to ACG Funded, operated by ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED (the “Company,” “we,”
         “us,” or “our”). We have created this Privacy Policy to explain our data collection and
         processing practices. By using our Services, you acknowledge and agree to the practices
         described in this Privacy Policy. If you have any questions or concerns, please contact us
