@@ -61,7 +61,7 @@ export default function Footer() {
 
           <div className="mt-4 space-y-4 text-[11px] leading-[1.7] text-[#666A73] sm:text-[12px]">
             <p>
-              ACG Funded, operated by ACG Forex Technologies Ltd., provides trading evaluation,
+              ACG Funded, operated by ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED, provides trading evaluation,
               education, technology and simulated funded-account services. Information made
               available through ACG Funded is for general informational purposes only and does
               not constitute investment advice, financial advice, an offer, recommendation or
@@ -114,7 +114,7 @@ export default function Footer() {
 
         <div className="pt-8">
           <p className="text-[11px] text-[#565A63] max-w-2xl leading-relaxed">
-            © 2026 ACG Forex Technologies Ltd. All rights reserved.
+            © 2026 ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED. All rights reserved.
           </p>
         </div>
       </div>
