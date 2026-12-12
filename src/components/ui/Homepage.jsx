@@ -8,9 +8,12 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import BuildChallenge from './BuildChallenge';
 import FreeTrialSection from './FreeTrialSection';
+import InstantAccountsSection from './InstantAccountsSection';
 import { captureAttribution, trackEvent } from '../../utils/analytics.js';
 
-function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTrial }) {
+const instantAccountsPreview = import.meta.env.VITE_INSTANT_LIVE_ENABLED === 'true' || import.meta.env.VITE_INSTANT_ACCOUNTS_PREVIEW === 'true';
+
+function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTrial, instantResume, onInstantResume, onInstantSignIn }) {
   useEffect(() => {
     captureAttribution();
     void trackEvent("landing_view");
@@ -36,7 +39,12 @@ function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTri
 
   return (
     <>
-      <Navbar onSignIn={onSignIn} onDashboard={onDashboard} onGetStarted={() => startChallenge("navbar")} />
+      <Navbar
+        onSignIn={onSignIn}
+        onDashboard={onDashboard}
+        onGetStarted={() => startChallenge("navbar")}
+        showInstantAccounts={instantAccountsPreview}
+      />
       <Hero onGetStarted={() => startChallenge("hero")} onFreeTrial={() => startTrial("hero_badge")} onSeeHowItWorks={scrollToHowItWorks} />
       <TrustSection />
       <div id="challenges">
@@ -47,9 +55,12 @@ function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTri
         onStartTrial={() => startTrial("landing_free_trial_section")}
         onViewChallenges={scrollToChallenges}
       />
+      {instantAccountsPreview && <InstantAccountsSection
+        resumeAllocation={instantResume} onResume={onInstantResume} onSignIn={onInstantSignIn} onOpenAccount={onDashboard}
+      />}
       <Proof />
       <Support />
-      <Footer />
+      <Footer showInstantAccounts={instantAccountsPreview} />
     </>
   );
 }

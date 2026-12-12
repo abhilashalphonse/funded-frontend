@@ -1,0 +1,245 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshCw, Wallet } from "lucide-react";
+import { useAuth } from "../../AuthContext.jsx";
+import InstantWithdrawalDetails from "./InstantWithdrawalDetails.jsx";
+import InstantRewardClaim from "./InstantRewardClaim.jsx";
+import InstantAccountJourney from "./InstantAccountJourney.jsx";
+import { instantLiveEnabled, instantSingleLaunchEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalStatus, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
+
+const endpoint = `${import.meta.env.VITE_API_URL || ""}/api/instant`;
+const actionStyle = "min-h-10 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40";
+const quietStyle = "min-h-10 rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300 hover:bg-white/5 disabled:opacity-40";
+const fieldStyle = "mt-1 block min-h-10 w-full rounded-lg border border-white/10 bg-[#111] px-3 text-sm text-white";
+const activityLabels = {
+  REWARD_CREDIT: "Reward credited",
+  GUARANTEE_CREDIT: "Guarantee credited",
+  WITHDRAWAL_RESERVED: "Withdrawal reserved",
+  WITHDRAWAL_SETTLED: "Withdrawal settled",
+  WITHDRAWAL_RELEASED: "Withdrawal returned to available balance",
+};
+
+export default function InstantWithdrawals({ showWhenEmpty = false, fallback = null, account }) {
+  const { getAccessToken } = useAuth();
+  const [overview, setOverview] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [available, setAvailable] = useState(true);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [requestedPlanId, setRequestedPlanId] = useState("");
+  const [walletAddress, setWalletAddress] = useState("");
+  const [amount, setAmount] = useState("");
+  const [quote, setQuote] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const quoteHeading = useRef(null);
+
+  const request = useCallback(async (path, body, signal) => {
+    const token = await getAccessToken();
+    if (!token) throw new Error("Sign in again to view your ACG Rewards wallet.");
+    const response = await fetch(endpoint + path, {
+      method: body ? "POST" : "GET",
+      cache: "no-store",
+      signal,
+      headers: { Authorization: `Bearer ${token}`, ...(body && { "Content-Type": "application/json" }) },
+      ...(body && { body: JSON.stringify(body) }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw Object.assign(new Error(payload.message || "Unable to load Instant withdrawals."), { code: payload.code });
+    return payload.data;
+  }, [getAccessToken]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void request("/withdrawals", undefined, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      setOverview(result);
+      setAvailable(true);
+    }).catch(failure => {
+      if (controller.signal.aborted) return;
+      if (failure.code === "INSTANT_WITHDRAWALS_UNAVAILABLE") setAvailable(false);
+      else setError(failure.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [request, refreshKey]);
+
+  useEffect(() => {
+    if (quote) quoteHeading.current?.focus();
+  }, [quote]);
+
+  const plans = overview?.plans ?? [];
+  const intake = overview?.intake;
+  const selected = plans.find(plan => plan.planId === requestedPlanId) || plans[0];
+  const amountCents = withdrawalCents(amount);
+  const requestedCents = intake ? amountCents : selected?.amountCents;
+  const canWithdraw = requestedCents && BigInt(overview.availableCents) >= BigInt(requestedCents)
+    && (!intake || (walletAddress.trim() && BigInt(amountCents) >= BigInt(intake.minCents) && BigInt(amountCents) <= BigInt(intake.maxCents)));
+
+  function refresh() {
+    setError("");
+    setLoading(true);
+    setRefreshKey(key => key + 1);
+  }
+
+  async function review() {
+    if (!canWithdraw || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      setQuote(await request("/withdrawals/quote", intake
+        ? { walletAddress: walletAddress.trim(), amountCents }
+        : { planId: selected.planId }));
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    if (!quote || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await request("/withdrawals", { planId: quote.planId, quoteId: quote.quoteId });
+      setQuote(null);
+      setWalletAddress("");
+      setAmount("");
+      setNotice("Withdrawal requested. Your funds are reserved for Finance review.");
+      refresh();
+    } catch (failure) {
+      setError(failure.message);
+      if (["PAYOUT_QUOTE_EXPIRED", "INSTANT_WITHDRAWAL_QUOTE_CHANGED"].includes(failure.code)) setQuote(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!available || (overview && !showWhenEmpty && !overview.hasWallet && !plans.length && !overview.history.length)) return fallback;
+
+  return (
+    <section className="space-y-5 rounded-2xl border border-white/10 bg-[#080808] p-5 text-white sm:p-6" aria-labelledby="instant-withdrawal-title">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2 text-zinc-400">
+            <Wallet size={16} aria-hidden="true" />
+            <span className="text-xs">ACG Rewards{instantLiveEnabled ? '' : ' · Staging'}</span>
+          </div>
+          <h2 id="instant-withdrawal-title" className="mt-2 text-xl font-semibold">Instant withdrawals</h2>
+        </div>
+        <button type="button" className={quietStyle} disabled={loading || busy} onClick={refresh} aria-label="Refresh Instant withdrawals">
+          <RefreshCw size={15} aria-hidden="true" />
+        </button>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg border border-rose-400/20 bg-rose-400/5 p-3 text-sm text-rose-200">{error}</p>}
+      {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
+      {loading && !overview && <p role="status" className="text-sm text-zinc-400">Loading your wallet…</p>}
+      {overview && (
+        <>
+          <dl className="grid grid-cols-2 gap-3">
+            <div className="rounded-lg border border-white/10 p-3">
+              <dt className="text-xs text-zinc-400">Available balance</dt>
+              <dd className="mt-1 text-lg font-semibold tabular-nums" data-wallet-available>{withdrawalUsd(overview.availableCents)}</dd>
+            </div>
+            <div className="rounded-lg border border-white/10 p-3">
+              <dt className="text-xs text-zinc-400">Reserved for withdrawals</dt>
+              <dd className="mt-1 text-lg font-semibold tabular-nums" data-wallet-reserved>{withdrawalUsd(overview.reservedCents)}</dd>
+            </div>
+          </dl>
+
+          {instantSingleLaunchEnabled && account && (
+            <>
+              <InstantAccountJourney account={account} showClaims refreshKey={refreshKey} request={request} />
+              {account.enabled && account.status === "ACTIVE" && !account.customerAccessBlocked && <InstantRewardClaim key={account.accountId} accountId={account.accountId} plans={plans} intake={intake} request={request} onConfirmed={refresh} />}
+            </>
+          )}
+          {quote ? (
+            <div className="space-y-4 rounded-xl border border-white/10 p-4">
+              <h3 ref={quoteHeading} tabIndex={-1} className="text-sm font-semibold">Review withdrawal</h3>
+              <InstantWithdrawalDetails details={quote} />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={actionStyle} disabled={busy} onClick={confirm}>{busy ? "Confirming…" : "Confirm withdrawal"}</button>
+                <button type="button" className={quietStyle} disabled={busy} onClick={() => { setQuote(null); setError(""); }}>Back</button>
+              </div>
+            </div>
+          ) : intake ? (
+            <form className="space-y-3 rounded-xl border border-white/10 p-4" onSubmit={event => { event.preventDefault(); void review(); }}>
+              <h3 className="text-sm font-semibold">Withdraw USDT</h3>
+              <p className="text-xs text-zinc-400">{withdrawalNetwork(intake.chainId)} · TRC20 · {withdrawalUsd(intake.minCents)} minimum</p>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs text-zinc-400">
+                  Withdrawal amount (USD)
+                  <input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" className={fieldStyle} disabled={busy} />
+                </label>
+                <label className="min-w-0 text-xs text-zinc-400">
+                  Recipient TRON wallet
+                  <input value={walletAddress} onChange={event => setWalletAddress(event.target.value)} spellCheck={false} autoComplete="off" maxLength={70} className={fieldStyle + " font-mono"} disabled={busy} />
+                </label>
+              </div>
+              <button type="submit" className={actionStyle} disabled={busy || loading || !canWithdraw}>Review withdrawal</button>
+              {amountCents !== "0" && BigInt(amountCents) > BigInt(overview.availableCents) && <p className="text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
+            </form>
+          ) : selected ? (
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="min-w-0 flex-1 text-xs text-zinc-400">
+                Approved withdrawal
+                <select value={selected.planId} disabled={busy} onChange={event => setRequestedPlanId(event.target.value)} className="mt-1 block min-h-10 w-full rounded-lg border border-white/10 bg-[#111] px-3 text-sm text-white">
+                  {plans.map(plan => <option key={plan.planId} value={plan.planId}>{withdrawalUsdt(plan.netUsdtUnits)} · {plan.maskedDestination}</option>)}
+                </select>
+              </label>
+              <button type="button" className={actionStyle} disabled={busy || loading || !canWithdraw} onClick={review}>{busy ? "Opening quote…" : "Review withdrawal"}</button>
+              {!canWithdraw && <p className="w-full text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
+            </div>
+          ) : (
+            <p className="text-sm text-zinc-400">No unused withdrawal approvals.</p>
+          )}
+
+          {overview.history.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">Withdrawal history</h3>
+              <ul className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
+                {overview.history.map(item => (
+                  <li key={item.withdrawalId} className="space-y-1 py-3">
+                    <div className="flex flex-wrap items-baseline justify-between gap-1">
+                      <span className="text-sm font-medium">{withdrawalUsdt(item.netUsdtUnits)}</span>
+                      <span className={item.status === "SETTLED" ? "text-xs text-emerald-300" : "text-xs text-zinc-400"}>{withdrawalStatus[item.status]}</span>
+                    </div>
+                    <p className="text-xs text-zinc-400">{withdrawalNetwork(item.chainId)} · TRC20</p>
+                    {item.guarantee && <p className="text-xs text-zinc-400">{withdrawalGuaranteeMessage(item.guarantee)}</p>}
+                    {item.status === "SETTLED" && item.transactionId ? (
+                      <details className="pt-1">
+                        <summary className="cursor-pointer text-xs font-medium text-white">View verified payout receipt</summary>
+                        <div className="space-y-2 py-2">
+                          <p className="text-sm font-semibold">Your reward. Delivered.</p>
+                          {item.settledAt && <p className="text-xs text-zinc-400">Confirmed {new Date(item.settledAt).toLocaleString()}</p>}
+                          <p className="text-xs text-zinc-400">Wallet debit {withdrawalUsd(item.amountCents)} · Fee {withdrawalUsd(item.feeCents)}</p>
+                          <p className="break-all font-mono text-[11px] text-zinc-400">{item.transactionId}</p>
+                        </div>
+                      </details>
+                    ) : item.transactionId && <p className="break-all font-mono text-[11px] text-zinc-400">{item.transactionId}</p>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {overview.activity?.length > 0 && (
+            <details className="rounded-xl border border-white/10 p-3">
+              <summary className="cursor-pointer text-sm font-medium">Wallet activity</summary>
+              <ul className="mt-2 divide-y divide-white/10">
+                {overview.activity.map(item => (
+                  <li key={item.entryId} className="flex flex-wrap justify-between gap-1 py-2 text-sm">
+                    <span>{activityLabels[item.type]}{item.accountId && <small className="block text-zinc-400">{item.accountId}</small>}</span>
+                    <span className="text-right">{withdrawalUsd(item.amountCents)}<small className="block text-zinc-400">{new Date(item.createdAt).toLocaleString()}</small></span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

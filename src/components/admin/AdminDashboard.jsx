@@ -4,8 +4,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
 import LaunchReadinessPanel from "./LaunchReadinessPanel.jsx";
+import InstantWithdrawalReview from "./InstantWithdrawalReview.jsx";
+import InstantRewardRiskReview from "./InstantRewardRiskReview.jsx";
 import AdminDataGrid from "./AdminDataGrid.jsx";
 import { pageRange } from "./adminGridModel.js";
+import { instantWithdrawalsEnabled } from "../payouts/instantWithdrawalPresentation.js";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
 
@@ -1138,6 +1141,7 @@ export default function AdminDashboard() {
           <Kpi label="Provisioning Failed" value={counts.failedProvisioning ?? data?.failedProvisioning?.length ?? 0} />
         </div>
         {limited && <p className="text-xs text-amber-200">These are full category totals. The review table shows only the latest {data?.limitPerCategory || 100} records per category.</p>}
+        {page === "risk" && instantWithdrawalsEnabled && canOperate("RISK_WRITE") && <InstantRewardRiskReview adminFetch={adminFetch} />}
         <DataTable rows={uniqueRows} onRow={openRow} columns={challengeColumns} />
       </div>
     );
@@ -1308,6 +1312,7 @@ export default function AdminDashboard() {
 
     return (
       <div className="space-y-4">
+        {instantWithdrawalsEnabled && canOperate("FINANCE_WRITE") && <InstantWithdrawalReview adminFetch={adminFetch} />}
         <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-5">
           <Kpi label="Requested (page)" value={requested} detail="Awaiting payout review" />
           <Kpi label="Review / Approved (page)" value={reviewing} detail="Operator attention" />
@@ -1686,6 +1691,19 @@ export default function AdminDashboard() {
                 <span><span className="block text-sm font-semibold">Purchases & payments</span><span className="mt-1 block text-xs text-zinc-500">Review orders and activation</span></span><ChevronRight size={16} />
               </button>
             </div>
+            {selectedDetail.instantTimeline?.length > 0 && (
+              <section className="mt-5">
+                <h3 className="mb-2 text-sm font-semibold">Instant customer activity</h3>
+                <ul className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
+                  {selectedDetail.instantTimeline.map(item => (
+                    <li key={item._id} className="flex flex-wrap justify-between gap-2 py-2 text-xs">
+                      <span>{humanize(item.event)}{item.accountId && <small className="block text-zinc-400">{item.accountId}</small>}</span>
+                      <time dateTime={item.occurredAt} className="text-zinc-400">{dateTime(item.occurredAt)}</time>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
           </>)}
           {customerTab === "accounts" && (<section className="mt-5">
             <h3 className="mb-3 text-sm font-semibold text-white">Challenges, trials & funded accounts</h3>

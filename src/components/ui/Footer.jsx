@@ -18,7 +18,7 @@ const LEGAL_LINKS = [
   { label: 'Privacy Policy', href: '/legal/privacy-policy' },
 ];
 
-export default function Footer() {
+export default function Footer({ showInstantAccounts = false }) {
   return (
     <footer className="bg-[#05060A] border-t border-white/[0.08] pt-16 pb-10">
       <div className="max-w-[1224px] mx-auto px-6">
@@ -34,6 +34,16 @@ export default function Footer() {
 
           <nav aria-label="Footer navigation">
             <ul className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-3">
+              {showInstantAccounts && (
+                <li>
+                  <a
+                    href="#instant-accounts"
+                    className="text-sm text-[#888888] transition-colors duration-200 hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                  >
+                    Instant Accounts
+                  </a>
+                </li>
+              )}
               {FOOTER_LINKS.map((link) => (
                 <li key={link.label}>
                   <a

@@ -1,0 +1,169 @@
+import { useEffect, useState } from "react";
+import { useAuth } from "../../AuthContext.jsx";
+import { rewardReviewReasons, withdrawalUsd } from "./instantWithdrawalPresentation.js";
+import { RewardBreakdown } from "./InstantRewardClaim.jsx";
+
+const endpoint = (import.meta.env.VITE_API_URL || "") + "/api/instant/rewards/accounts/";
+const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
+const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const day = 86_400_000;
+
+function dateLabel(value) {
+  return dateTime.format(new Date(value)) + " UTC";
+}
+
+function timeRemaining(value) {
+  const minutes = Math.max(0, Math.ceil((Date.parse(value) - Date.now()) / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return hours ? `${hours}h ${minutes % 60}m remaining` : `${minutes}m remaining`;
+}
+
+function Stat({ label, children }) {
+  return <div><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-sm font-medium tabular-nums text-white">{children}</dd></div>;
+}
+
+function claimStatus(claim) {
+  if (claim.status === "SETTLED") return "Credited";
+  if (claim.reviewStatus === "OVERTURNED") return "Risk rejection overturned";
+  if (claim.status === "REJECTED") return "Rejected";
+  if (claim.reviewStatus === "PENDING") return "Under Risk review";
+  if (claim.reviewStatus === "REQUOTE_REQUIRED") return "Updated quote required";
+  return "Processing";
+}
+
+export default function InstantAccountJourney({ account, onOpenPayouts, showClaims = false, refreshKey, request }) {
+  const { getAccessToken } = useAuth();
+  const accountId = account.accountId;
+  const [result, setResult] = useState(null);
+  const [reload, setReload] = useState(0);
+  const [requote, setRequote] = useState(null);
+  const [quoteError, setQuoteError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const progress = result?.accountId === accountId ? result.progress : null;
+  const error = result?.accountId === accountId && result.error;
+  const restricted = account.customerAccessBlocked || ["BREACHED", "LOCKED", "CLOSED"].includes(account.status);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer;
+    async function read() {
+      try {
+        const token = await getAccessToken();
+        if (!token || controller.signal.aborted) return;
+        const response = await fetch(endpoint + encodeURIComponent(accountId), {
+          cache: "no-store", signal: controller.signal, headers: { Authorization: "Bearer " + token },
+        });
+        const payload = await response.json();
+        if (controller.signal.aborted) return;
+        if (!response.ok || !payload.success) throw new Error(payload.message);
+        setResult({ accountId, progress: payload.data });
+      } catch {
+        if (!controller.signal.aborted) setResult({ accountId, error: true });
+      }
+      if (!controller.signal.aborted) timer = window.setTimeout(read, 30_000);
+    }
+    void read();
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [accountId, getAccessToken, reload, refreshKey]);
+
+  const waiting = progress?.access === "WAITING";
+  const nextRegular = progress?.access === "REGULAR" ? progress.closesAt
+    : progress && new Date(new Date(progress.activatedAt).getTime() + 7 * day);
+  const goal = waiting ? progress.onDemandMinimumCents : progress?.minimumEligibleProfitCents;
+  const available = progress?.eligibleAvailableCents;
+  const achieved = goal && available != null ? Math.min(Number(available), Number(goal)) : null;
+  const risk = progress?.risk;
+  const paused = risk?.pausedRiskDayKey && risk.pausedRiskDayKey === risk.riskDayKey;
+  const currentRisk = risk?.resolved && risk.riskDayKey === new Date().toISOString().slice(0, 10);
+
+  async function reviewQuote(claimId, expectedProjectionDigest) {
+    setBusy(true);
+    setQuoteError("");
+    try {
+      const next = await request("/rewards/claims/" + encodeURIComponent(claimId) + "/requote",
+        expectedProjectionDigest ? { expectedProjectionDigest } : {});
+      setRequote(expectedProjectionDigest ? null : next);
+      if (expectedProjectionDigest) setReload(count => count + 1);
+    } catch (failure) {
+      setQuoteError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="space-y-4 rounded-xl border border-white/10 bg-[#080808] p-4 text-white sm:p-5" aria-label="Instant reward objectives">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Reward objectives</h2>
+        <button type="button" className="min-h-9 rounded-lg border border-white/10 px-3 text-xs" onClick={() => setReload(value => value + 1)}>Refresh objectives</button>
+      </header>
+      {(restricted || progress?.blocked) && <p className="text-sm text-amber-200">This account is restricted. You can still view your history, track pending claims and withdraw settled ACG Rewards.</p>}
+      {error && <p className="text-sm text-zinc-400">Reward objectives are temporarily unavailable. Your ACG Rewards wallet is still available in Payouts.</p>}
+      {!progress && !error && <p className="text-sm text-zinc-400" role="status">Loading reward objectives…</p>}
+      {progress && (
+        <>
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            {!progress.blocked && (
+              <>
+                <Stat label={waiting ? "On-demand opens" : "Current reward window"}>{waiting ? (
+                  <><span className="block">{timeRemaining(progress.opensAt)}</span><small className="text-zinc-400">{dateLabel(progress.opensAt)}</small></>
+                ) : progress.access === "ON_DEMAND" ? "On-demand" : "Regular"}</Stat>
+                <Stat label="Next regular window">{dateLabel(nextRegular)}</Stat>
+                <Stat label="Eligible realised profit">{available == null ? "Awaiting verified profit" : withdrawalUsd(available)} / {withdrawalUsd(goal)}</Stat>
+                <Stat label="Remaining gross cycle allowance">{withdrawalUsd(progress.remainingCycleCapCents)} / {withdrawalUsd(progress.grossCycleCapCents)}</Stat>
+              </>
+            )}
+            <Stat label="Current reward share">{progress.rewardShareBps / 100}%</Stat>
+            <Stat label="90% progression">{Math.min(progress.qualifyingSettledCycles, 2)} of 2 reward cycles settled</Stat>
+          </dl>
+          {achieved !== null && <progress className="h-1 w-full accent-white" value={achieved} max={Number(goal)} aria-label="Eligible realised profit toward reward" />}
+          {achieved !== null && achieved < Number(goal) && <p className="text-xs text-zinc-400">{withdrawalUsd((BigInt(goal) - BigInt(available)).toString())} remaining toward the profit requirement.</p>}
+          {progress.pendingSettlement && <p role="status" className="text-sm text-amber-200">Your reward is awaiting settlement confirmation.</p>}
+          {progress.hasOpenPositions && !progress.blocked && <p className="text-xs text-zinc-400">Close open positions before requesting settlement.</p>}
+          {showClaims && progress.claims.length > 0 && (
+            <div className="border-t border-white/10 pt-3">
+              <h3 className="text-sm font-medium">Reward claim history</h3>
+              {quoteError && <p role="alert" className="mt-2 text-sm text-rose-200">{quoteError}</p>}
+              <ul className="mt-2 divide-y divide-white/10">
+                {progress.claims.map(claim => (
+                  <li key={claim.claimId} className="space-y-2 py-2 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span>{withdrawalUsd(claim.walletCreditCents)} · Cycle {claim.cycleNumber}</span>
+                      <span className="text-xs text-zinc-400">{claimStatus(claim)} · {dateLabel(claim.settledAt || claim.reservedAt)}</span>
+                    </div>
+                    {claim.rejectionReason && <p className="text-xs text-zinc-400">{rewardReviewReasons[claim.rejectionReason]}. Contact Support to ask for a review of this decision.</p>}
+                    {claim.reviewStatus === "OVERTURNED" && <p className="text-xs text-zinc-400">Contact Support to resolve the underlying reward claim.</p>}
+                    {request && !progress.blocked && claim.reviewStatus === "REQUOTE_REQUIRED" && (
+                      requote?.claimId === claim.claimId ? (
+                        <div className="space-y-2">
+                          <RewardBreakdown projection={requote.projection} creditCents={requote.walletCreditCents} />
+                          <button type="button" className="min-h-10 rounded-lg bg-white px-3 text-black" disabled={busy}
+                            onClick={() => reviewQuote(claim.claimId, requote.projectionDigest)}>Confirm updated quote</button>
+                        </div>
+                      ) : <button type="button" className="min-h-10 rounded-lg border border-white/10 px-3" disabled={busy}
+                        onClick={() => reviewQuote(claim.claimId)}>Review updated quote</button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {!showClaims && !progress.blocked && (
+            <div className="border-t border-white/10 pt-3">
+              <h3 className="text-sm font-medium">Trading limits</h3>
+              {currentRisk ? (
+                <dl className="mt-2 grid grid-cols-2 gap-4 sm:grid-cols-3">
+                  <Stat label="6% trailing loss floor">{usd.format(Number(risk.permanentFloor))}</Stat>
+                  <Stat label="3% daily loss">{paused ? "Paused until " + dateLabel(Date.parse(risk.riskDayKey) + day)
+                    : usd.format(Math.max(0, Number(risk.dailyStartEquity) - Number(risk.equity))) + " used"}</Stat>
+                  <Stat label="3% floating loss">{usd.format(Math.max(0, -Number(risk.floatingPnl))) + " used"}</Stat>
+                </dl>
+              ) : <p className="mt-2 text-xs text-zinc-400">Waiting for the latest verified ACG Trader risk snapshot.</p>}
+              {currentRisk && risk.valuedAt && <p className="mt-3 text-xs text-zinc-400">Valued {dateLabel(risk.valuedAt)}</p>}
+            </div>
+          )}
+        </>
+      )}
+      {onOpenPayouts && <button type="button" className="min-h-10 rounded-lg border border-white/10 px-3 text-sm font-medium" onClick={onOpenPayouts}>Open Payouts</button>}
+    </section>
+  );
+}

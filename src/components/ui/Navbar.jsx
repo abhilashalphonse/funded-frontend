@@ -7,10 +7,18 @@ export default function Navbar({
   onSignIn = () => {},
   onDashboard = () => {},
   onGetStarted = () => {},
+  showInstantAccounts = false,
 }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { user, signOut } = useAuth();
+  const links = [
+    { label: 'Challenges', href: '#challenges' },
+    ...(showInstantAccounts ? [{ label: 'Instant Accounts', href: '#instant-accounts' }] : []),
+    { label: 'How It Works', href: '#how-it-works' },
+    { label: 'Rules', href: '/rules' },
+    { label: 'Support', href: '#support' },
+  ];
 
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -47,13 +55,13 @@ export default function Navbar({
         </a>
 
         <div className="hidden md:flex items-center gap-6">
-          {['Challenges', 'How It Works', 'Rules', 'Support'].map((link) => (
+          {links.map(({ label, href }) => (
             <a
-              key={link}
-              href={link === 'Rules' ? '/rules' : `#${link.toLowerCase().replace(/\s+/g, '-')}`}
-              className="text-[13px] font-medium text-[#888888] hover:text-white transition-all duration-300"
+              key={href}
+              href={href}
+              className="text-[13px] font-medium text-[#888888] transition-all duration-300 hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
             >
-              {link}
+              {label}
             </a>
           ))}
         </div>
@@ -99,6 +107,7 @@ export default function Navbar({
         <button
           type="button"
           aria-label="Toggle navigation menu"
+          aria-expanded={mobileMenuOpen}
           className="md:hidden flex h-11 w-11 items-center justify-center rounded-md text-white/70 hover:bg-white/[0.04] hover:text-white transition-colors"
           onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
         >
@@ -111,15 +120,15 @@ export default function Navbar({
           <div className="flex min-h-full flex-col px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-5">
             <div>
               <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">Explore</p>
-              <nav className="mt-2 divide-y divide-white/[0.06]">
-                {['Challenges', 'How It Works', 'Rules', 'Support'].map((link) => (
+              <nav aria-label="Mobile navigation" className="mt-2 divide-y divide-white/[0.06]">
+                {links.map(({ label, href }) => (
                   <a
-                    key={link}
-                    href={link === 'Rules' ? '/rules' : `#${link.toLowerCase().replace(/\s+/g, '-')}`}
+                    key={href}
+                    href={href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex min-h-12 items-center justify-between px-1 text-[14px] font-semibold text-white transition-colors hover:text-white/65"
+                    className="flex min-h-12 items-center justify-between px-1 text-[14px] font-semibold text-white transition-colors hover:text-white/65 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
                   >
-                    <span>{link}</span>
+                    <span>{label}</span>
                     <ChevronRight size={16} strokeWidth={1.8} className="text-white/25" />
                   </a>
                 ))}
