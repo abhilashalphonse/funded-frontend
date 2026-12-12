@@ -1,6 +1,32 @@
-import { withdrawalNetwork, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
+import { withdrawalNetwork, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
+import { payoutDestinations } from "./SavedPayoutDetails.jsx";
 
 export default function InstantWithdrawalDetails({ details, finance = false }) {
+  if (details.method) {
+    const method = payoutDestinations[details.method];
+    const rows = [
+      ["Payout method", method.label],
+      ["Wallet debit", withdrawalUsd(details.amountCents)],
+      ["Recipient receives", withdrawalSettlement(details)],
+      ...(details.fxRate && details.settlementCurrency === "INR"
+        ? [["Locked rate", `1 USD = ${details.fxRate} INR`]] : []),
+      ...(finance && details.destinationDetails
+        ? method.fields.map(([key, label]) => [label, details.destinationDetails[key]])
+        : [["Destination", details.maskedDestination?.destination]]),
+      ...(details.transferReference ? [["Transfer reference", details.transferReference]] : []),
+      ...(details.providerFeePaidCents != null ? [["Fee paid by ACG", withdrawalSettlement({ ...details, settlementCents: details.providerFeePaidCents })]] : []),
+    ];
+    return (
+      <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+        {rows.map(([label, value]) => (
+          <div className="min-w-0" key={label}>
+            <dt className="text-xs text-zinc-400">{label}</dt>
+            <dd className="mt-1 break-words text-white">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    );
+  }
   return (
     <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
       <div>

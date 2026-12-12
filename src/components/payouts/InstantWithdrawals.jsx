@@ -4,7 +4,9 @@ import { useAuth } from "../../AuthContext.jsx";
 import InstantWithdrawalDetails from "./InstantWithdrawalDetails.jsx";
 import InstantRewardClaim from "./InstantRewardClaim.jsx";
 import InstantAccountJourney from "./InstantAccountJourney.jsx";
-import { instantLiveEnabled, instantSingleLaunchEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalStatus, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
+import { ManualPayoutFields, payoutDestinations } from "./SavedPayoutDetails.jsx";
+import SwiftQuoteResponse from "./SwiftQuoteResponse.jsx";
+import { instantLiveEnabled, instantSingleLaunchEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
 
 const endpoint = `${import.meta.env.VITE_API_URL || ""}/api/instant`;
 const actionStyle = "min-h-10 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40";
@@ -27,6 +29,8 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
   const [notice, setNotice] = useState("");
   const [requestedPlanId, setRequestedPlanId] = useState("");
   const [walletAddress, setWalletAddress] = useState("");
+  const [method, setMethod] = useState("USDT");
+  const [payoutFields, setPayoutFields] = useState({});
   const [useSaved, setUseSaved] = useState(false);
   const [amount, setAmount] = useState("");
   const [quote, setQuote] = useState(null);
@@ -71,15 +75,19 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
 
   const plans = overview?.plans ?? [];
   const intake = overview?.intake;
+  const manualMethods = intake?.manualMethods ?? [];
+  const selectedMethod = manualMethods.includes(method) ? method : "USDT";
   const savedWallet = account && savedDetails.find(record => record.method === "USDT");
-  const destination = useSaved && savedWallet
-    ? { accountId: account.accountId, savedDestinationVersion: savedWallet.version, network: "TRC20" }
-    : { walletAddress: walletAddress.trim(), network: "TRC20" };
+  const saved = account && savedDetails.find(record => record.method === selectedMethod);
+  const manual = selectedMethod !== "USDT";
+  const destination = useSaved && saved
+    ? { accountId: account.accountId, savedDestinationVersion: saved.version }
+    : manual ? { destination: payoutFields } : { walletAddress: walletAddress.trim(), network: "TRC20" };
   const selected = plans.find(plan => plan.planId === requestedPlanId) || plans[0];
   const amountCents = withdrawalCents(amount);
   const requestedCents = intake ? amountCents : selected?.amountCents;
-  const canWithdraw = requestedCents && BigInt(overview.availableCents) >= BigInt(requestedCents)
-    && (!intake || ((destination.walletAddress || destination.savedDestinationVersion)
+  const canWithdraw = requestedCents && requestedCents !== "0" && BigInt(overview.availableCents) >= BigInt(requestedCents)
+    && (!intake || ((manual || destination.walletAddress || destination.savedDestinationVersion)
       && BigInt(amountCents) >= BigInt(intake.minCents) && BigInt(amountCents) <= BigInt(intake.maxCents)));
 
   function refresh() {
@@ -95,7 +103,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
     setNotice("");
     try {
       setQuote(await request("/withdrawals/quote", intake
-        ? { ...destination, amountCents }
+        ? { ...destination, amountCents, method: selectedMethod }
         : { planId: selected.planId }));
     } catch (failure) {
       setError(failure.message);
@@ -112,6 +120,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
       await request("/withdrawals", { planId: quote.planId, quoteId: quote.quoteId });
       setQuote(null);
       setWalletAddress("");
+      setPayoutFields({});
       setAmount("");
       setNotice("Withdrawal requested. Your funds are reserved for Finance review.");
       refresh();
@@ -166,6 +175,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
             <div className="space-y-4 rounded-xl border border-white/10 p-4">
               <h3 ref={quoteHeading} tabIndex={-1} className="text-sm font-semibold">Review withdrawal</h3>
               <InstantWithdrawalDetails details={quote} />
+              {quote.method === "SWIFT" && <p className="text-xs text-zinc-400">Finance will confirm the net amount in USD. Review and accept it in your withdrawal history.</p>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={actionStyle} disabled={busy} onClick={confirm}>{busy ? "Confirming…" : "Confirm withdrawal"}</button>
                 <button type="button" className={quietStyle} disabled={busy} onClick={() => { setQuote(null); setError(""); }}>Back</button>
@@ -173,20 +183,31 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
             </div>
           ) : intake ? (
             <form className="space-y-3 rounded-xl border border-white/10 p-4" onSubmit={event => { event.preventDefault(); void review(); }}>
-              <h3 className="text-sm font-semibold">Withdraw USDT</h3>
-              <p className="text-xs text-zinc-400">{withdrawalNetwork(intake.chainId)} · TRC20 · {withdrawalUsd(intake.minCents)} minimum</p>
+              <h3 className="text-sm font-semibold">{manual ? "Withdraw rewards" : "Withdraw USDT"}</h3>
+              <p className="text-xs text-zinc-400">{!manual && `${withdrawalNetwork(intake.chainId)} · TRC20 · `}{withdrawalUsd(intake.minCents)} minimum</p>
+              {manualMethods.length > 0 && (
+                <label className="block text-xs text-zinc-400">Withdrawal method
+                  <select value={selectedMethod} onChange={event => {
+                    setMethod(event.target.value); setUseSaved(false); setPayoutFields({}); setError("");
+                  }} className={fieldStyle} disabled={busy}>
+                    {["USDT", ...manualMethods].map(id => <option key={id} value={id}>{payoutDestinations[id].label}</option>)}
+                  </select>
+                </label>
+              )}
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="text-xs text-zinc-400">
                   Withdrawal amount (USD)
                   <input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" className={fieldStyle} disabled={busy} />
                 </label>
-                {!(useSaved && savedWallet) && <label className="min-w-0 text-xs text-zinc-400">
+                {!manual && !(useSaved && saved) && <label className="min-w-0 text-xs text-zinc-400">
                   Recipient TRON wallet
                   <input value={walletAddress} onChange={event => setWalletAddress(event.target.value)} spellCheck={false} autoComplete="off" maxLength={70} className={fieldStyle + " font-mono"} disabled={busy} />
                 </label>}
               </div>
-              {savedWallet && <label className="flex gap-2 text-xs text-zinc-300"><input type="checkbox" checked={useSaved}
-                onChange={event => setUseSaved(event.target.checked)} disabled={busy} /> Use saved wallet · {savedWallet.destination}</label>}
+              {manual && !(useSaved && saved) && <ManualPayoutFields method={selectedMethod} fields={payoutFields} disabled={busy}
+                fieldClass={fieldStyle} onChange={(key, value) => setPayoutFields(current => ({ ...current, [key]: value }))} />}
+              {saved && <label className="flex gap-2 text-xs text-zinc-300"><input type="checkbox" checked={useSaved}
+                onChange={event => setUseSaved(event.target.checked)} disabled={busy} /> Use saved {manual ? saved.label : "wallet"} · {saved.destination}</label>}
               <button type="submit" className={actionStyle} disabled={busy || loading || !canWithdraw}>Review withdrawal</button>
               {amountCents !== "0" && BigInt(amountCents) > BigInt(overview.availableCents) && <p className="text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
             </form>
@@ -212,11 +233,19 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
                 {overview.history.map(item => (
                   <li key={item.withdrawalId} className="space-y-1 py-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-1">
-                      <span className="text-sm font-medium">{withdrawalUsdt(item.netUsdtUnits)}</span>
-                      <span className={item.status === "SETTLED" ? "text-xs text-emerald-300" : "text-xs text-zinc-400"}>{withdrawalStatus[item.status]}</span>
+                      <span className="text-sm font-medium">{withdrawalSettlement(item)}</span>
+                      <span className={item.status === "SETTLED" ? "text-xs text-emerald-300" : "text-xs text-zinc-400"}>{withdrawalState(item)}</span>
                     </div>
-                    <p className="text-xs text-zinc-400">{withdrawalNetwork(item.chainId)} · TRC20</p>
+                    <p className="text-xs text-zinc-400">{item.method ? payoutDestinations[item.method].label : `${withdrawalNetwork(item.chainId)} · TRC20`}</p>
                     {item.guarantee && <p className="text-xs text-zinc-400">{withdrawalGuaranteeMessage(item.guarantee)}</p>}
+                    {item.status === "RESERVED" && item.method === "SWIFT" && item.settlementCents && !item.swiftQuoteAcceptedAt &&
+                      <SwiftQuoteResponse amount={withdrawalUsd(item.settlementCents)} onRespond={async accept => {
+                        await request(`/withdrawals/${encodeURIComponent(item.withdrawalId)}/swift-quote`, {
+                          accept, amountUsd: (Number(item.settlementCents) / 100).toFixed(2),
+                        });
+                        refresh();
+                      }} />}
+                    {item.transferReference && <p className="break-all font-mono text-[11px] text-zinc-400">{item.transferReference}</p>}
                     {item.status === "SETTLED" && item.transactionId ? (
                       <details className="pt-1">
                         <summary className="cursor-pointer text-xs font-medium text-white">View verified payout receipt</summary>

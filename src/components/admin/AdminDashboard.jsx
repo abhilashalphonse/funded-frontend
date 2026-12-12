@@ -322,9 +322,10 @@ function PayoutActionModal({ action, payout, onClose, onConfirm, busy }) {
     payout?.providerFeePaidByAcg ?? payout?.providerFee ?? ""
   );
   const method = String(payout?.method || "").toUpperCase();
-  const needsTransferReference = action?.value === "MARK_SENT" && ["UPI", "BANK"].includes(method);
+  const needsTransferReference = action?.value === "MARK_SENT" && ["UPI", "BANK", "SWIFT"].includes(method);
   const needsTxHash = action?.value === "MARK_SENT" && method === "USDT";
   const needsPaidAccounting = action?.value === "MARK_PAID";
+  const needsNetUsd = action?.value === "PRICE_SWIFT";
   const expectedSettlement = Number(payout?.settlementAmount);
   const receivedAmount = Number(traderReceivedAmount);
   const acgFeeAmount = Number(providerFeePaidByAcg);
@@ -332,6 +333,7 @@ function PayoutActionModal({ action, payout, onClose, onConfirm, busy }) {
     Number.isFinite(expectedSettlement)
     && Number.isFinite(receivedAmount)
     && Number.isFinite(acgFeeAmount)
+    && Boolean(providerFeePaidByAcg.trim()) && Boolean(traderReceivedAmount.trim())
     && receivedAmount > 0
     && acgFeeAmount >= 0
     && Math.round(receivedAmount * 100) === Math.round(expectedSettlement * 100)
@@ -339,6 +341,7 @@ function PayoutActionModal({ action, payout, onClose, onConfirm, busy }) {
   const canSubmit = reason.trim()
     && (!needsTransferReference || providerReference.trim() || utr.trim())
     && (!needsTxHash || txHash.trim())
+    && (!needsNetUsd || Number(settlementAmount) === payout.requestedAmountUsd)
     && exactReceiptConfirmed;
 
   const inputClass = "mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-black px-3 text-xs text-white outline-none placeholder:text-zinc-700 focus:border-white/25";
@@ -354,7 +357,14 @@ function PayoutActionModal({ action, payout, onClose, onConfirm, busy }) {
           <Badge>{payout?.status}</Badge>
         </div>
 
-        {(action.value === "MARK_PROCESSING" || action.value === "MARK_SENT") && (
+        {needsNetUsd && (
+          <label className="mt-4 block">
+            <span className="text-[10px] font-medium text-zinc-500">Net USD to beneficiary</span>
+            <input value={settlementAmount} onChange={e => setSettlementAmount(e.target.value)} inputMode="decimal" className={inputClass} />
+          </label>
+        )}
+
+        {!payout.manualRail && (action.value === "MARK_PROCESSING" || action.value === "MARK_SENT") && (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="text-[10px] font-medium text-zinc-500">Provider</span>
@@ -384,7 +394,7 @@ function PayoutActionModal({ action, payout, onClose, onConfirm, busy }) {
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <label className="block">
               <span className="text-[10px] font-medium text-zinc-500">Network</span>
-              <input value={network} onChange={e => setNetwork(e.target.value.toUpperCase())} className={inputClass} placeholder="TRC20" />
+              <input value={network} readOnly={payout.manualRail} onChange={e => setNetwork(e.target.value.toUpperCase())} className={inputClass} placeholder="TRC20" />
             </label>
             <label className="block">
               <span className="text-[10px] font-medium text-zinc-500">Transaction hash</span>
@@ -470,10 +480,10 @@ function PayoutActionModal({ action, payout, onClose, onConfirm, busy }) {
               utr: utr.trim() || undefined,
               txHash: txHash.trim() || undefined,
               network: network.trim() || undefined,
-              settlementAmount: settlementAmount === "" ? undefined : Number(settlementAmount),
+              settlementAmount: settlementAmount === "" ? undefined : settlementAmount,
               settlementCurrency: payout?.settlementCurrency || undefined,
-              traderReceivedAmount: needsPaidAccounting ? Number(traderReceivedAmount) : undefined,
-              providerFeePaidByAcg: needsPaidAccounting ? Number(providerFeePaidByAcg) : undefined,
+              traderReceivedAmount: needsPaidAccounting ? traderReceivedAmount : undefined,
+              providerFeePaidByAcg: needsPaidAccounting ? providerFeePaidByAcg : undefined,
             })}
             className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-40"
           >
@@ -2063,7 +2073,12 @@ export default function AdminDashboard() {
         {!selectedDetail ? <Loading /> : selectedDetail.error ? <Empty title="Unable to load payout" text={selectedDetail.error} /> : (() => {
           const payout = selectedDetail.payout;
           const destination = selectedDetail.destinationDetails;
-          const actions = payoutActionsFor(payout?.status);
+          const actions = payoutActionsFor(payout?.status).flatMap(action => {
+            if (action.value !== "APPROVE" || payout?.method !== "SWIFT") return [action];
+            if (payout.swiftQuoteAcceptedAt) return [action];
+            return payout.quoteStatus === "FINANCE_PENDING"
+              ? [{ value: "PRICE_SWIFT", label: "Confirm net USD", tone: "positive" }] : [];
+          });
           const timeline = [
             ["Requested", payout?.requestedAt],
             ["Reviewing", payout?.reviewingAt],
@@ -2110,7 +2125,22 @@ export default function AdminDashboard() {
                   {payout?.method === "USDT" && <>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Network</p><p className="mt-1 text-xs text-zinc-200">{destination?.network || payout?.network || "—"}</p></div>
                     <div className="sm:col-span-2"><p className="text-[10px] uppercase tracking-wider text-zinc-600">Wallet address</p><p className="mt-1 break-all font-mono text-xs text-zinc-200">{destination?.walletAddress || "—"}</p></div>
+                    {selectedDetail.tronTransfer && Object.entries({
+                      "TRON chain": selectedDetail.tronTransfer.chainId,
+                      "Approved source wallet": selectedDetail.tronTransfer.source,
+                      "USDT token contract": selectedDetail.tronTransfer.tokenContract,
+                    }).map(([label, value]) => <div key={label} className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-wider text-zinc-600">{label}</p>
+                      <p className="mt-1 break-all font-mono text-xs text-zinc-200">{value}</p>
+                    </div>)}
                   </>}
+                  {payout?.method === "SWIFT" && Object.entries({
+                    Beneficiary: destination?.beneficiaryName, Country: destination?.country,
+                    "Account or IBAN": destination?.accountNumber, "SWIFT/BIC": destination?.bic,
+                  }).map(([label, value]) => <div key={label} className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-wider text-zinc-600">{label}</p>
+                    <p className="mt-1 break-all font-mono text-xs text-zinc-200">{value || "—"}</p>
+                  </div>)}
                 </div>
               )}
             </section>
@@ -2126,7 +2156,9 @@ export default function AdminDashboard() {
                   ["Reserved before request", money(payout?.snapshot?.previouslyReservedUsd)],
                   ["Available at request", money(payout?.snapshot?.availableBeforeRequestUsd)],
                   ["Fee policy", payout?.feePolicy === "ACG_COVERS" ? "Paid by ACG" : humanize(payout?.feePolicy)],
-                  ["Quoted trader settlement", payout?.settlementAmount == null ? "Provider pending" : money(payout.settlementAmount, payout.settlementCurrency || "USD")],
+                  ["Quoted trader settlement", payout?.settlementAmount == null ? (payout.method === "SWIFT" ? "Awaiting Finance USD quote" : "Provider pending") : money(payout.settlementAmount, payout.settlementCurrency || "USD")],
+                  ...(payout.method === "SWIFT" && payout.quoteStatus === "LOCKED"
+                    ? [["Customer acceptance", payout.swiftQuoteAcceptedAt ? dateTime(payout.swiftQuoteAcceptedAt) : "Awaiting customer acceptance"]] : []),
                   ["Trader actually received", payout?.traderReceivedAmount == null ? "Not verified yet" : money(payout.traderReceivedAmount, payout.accountingCurrency || payout.settlementCurrency || "USD")],
                   ["Provider fee paid by ACG", payout?.providerFeePaidByAcg == null ? "Not verified yet" : money(payout.providerFeePaidByAcg, payout.accountingCurrency || payout.settlementCurrency || "USD")],
                   ["Total ACG payout cost", payout?.acgTotalCostAmount == null ? "Not verified yet" : money(payout.acgTotalCostAmount, payout.accountingCurrency || payout.settlementCurrency || "USD")],

@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
-import { manualPayoutDetailsEnabled } from "./SavedPayoutDetails.jsx";
+import { ManualPayoutFields, manualPayoutDetailsEnabled } from "./SavedPayoutDetails.jsx";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
 
@@ -60,8 +60,9 @@ function MethodOption({ method, selected, onSelect, disabled = false }) {
       : "Provider limits verified at processing"
     : method.id === "BANK"
       ? "Direct INR transfer"
+      : method.id === "SWIFT" ? "Net USD confirmed by Finance"
       : method.networks?.length
-        ? "Network selected before confirmation"
+        ? "TRC20 only"
         : "Provider network pending";
 
   return (
@@ -115,6 +116,10 @@ function destinationSummary(method, destination) {
     const wallet = String(destination.walletAddress || "");
     return wallet.length > 12 ? `${wallet.slice(0, 6)}…${wallet.slice(-4)} · ${destination.network || "Network pending"}` : wallet || "—";
   }
+  if (method === "SWIFT") {
+    const account = String(destination.accountNumber || "").replace(/\s+/g, "");
+    return account ? `${destination.country?.toUpperCase()} · •••• ${account.slice(-4)}` : "—";
+  }
   return "—";
 }
 
@@ -126,6 +131,7 @@ function destinationReady(method, destination) {
     && destination.ifsc?.trim()
   );
   if (method === "USDT") return Boolean(destination.walletAddress?.trim() && destination.network);
+  if (method === "SWIFT") return ["beneficiaryName", "country", "accountNumber", "bic"].every(field => destination[field]?.trim());
   return false;
 }
 
@@ -139,6 +145,9 @@ function quoteExplanation(quote) {
   }
   if (quote.quoteStatus === "PROVIDER_PENDING") {
     return "The exact provider settlement is still pending.";
+  }
+  if (quote.quoteStatus === "FINANCE_PENDING") {
+    return "Finance will confirm the net amount in USD. Review and accept that amount in the Payout Center before the transfer.";
   }
   return "This is the trader payout amount. ACG covers payout-provider fees, so provider fees are not deducted from the amount shown here.";
 }
@@ -156,7 +165,7 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
     bankName: "",
     accountNumber: "",
     ifsc: "",
-    network: "",
+    network: "TRC20",
     walletAddress: "",
     phoneNumber: "",
     branch: "",
@@ -361,7 +370,7 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
 
               <div className="mt-5">
                 <span className="text-[9px] font-semibold text-white">Payout method</span>
-                <div className="mt-2 grid grid-cols-3 gap-2">
+                <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {methods.map(item => (
                     <MethodOption
                       key={item.id}
@@ -426,6 +435,10 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
                       <p className="text-[8px] leading-4 text-amber-200/70">Crypto transfers are irreversible. The wallet and network must match exactly.</p>
                     </div>
                   )}
+                  {!selectedPreset && method === "SWIFT" && (
+                    <ManualPayoutFields method={method} fields={destination} onChange={updateDestination}
+                      disabled={loadingQuote} fieldClass="mt-1 h-10 w-full rounded-lg border border-white/10 bg-black px-3 text-xs text-white" />
+                  )}
                 </div>
               )}
 
@@ -462,10 +475,10 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
                 {quote.settlementAmount != null && (
                   <ConfirmRow
                     label="Trader receives"
-                    value={quote.settlementCurrency === "INR" ? inr(quote.settlementAmount) : String(quote.settlementAmount)}
+                    value={quote.settlementCurrency === "INR" ? inr(quote.settlementAmount) : `${Number(quote.settlementAmount).toFixed(2)} ${quote.settlementCurrency}`}
                   />
                 )}
-                {quote.fxRate && <ConfirmRow label="USD → INR" value={`₹${number(quote.fxRate).toFixed(4)}`} />}
+                {quote.fxRate && quote.settlementCurrency === "INR" && <ConfirmRow label="USD → INR" value={`₹${number(quote.fxRate).toFixed(4)}`} />}
                 {quote.quoteExpiresAt && <ConfirmRow label="Quote valid until" value={new Intl.DateTimeFormat("en-US", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }).format(new Date(quote.quoteExpiresAt)) + " UTC"} />}
               </div>
 

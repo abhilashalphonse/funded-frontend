@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
 import PayoutRequestModal from "./PayoutRequestModal.jsx";
+import SwiftQuoteResponse from "./SwiftQuoteResponse.jsx";
 import PayoutCertificateModal from "./PayoutCertificateModal.jsx";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
@@ -464,7 +465,7 @@ function LockedPayoutState({ overview, account }) {
   );
 }
 
-function ActivePayoutTracker({ payout }) {
+function ActivePayoutTracker({ payout, onSwiftResponse }) {
   if (!payout) return null;
 
   const stages = [
@@ -534,7 +535,7 @@ function ActivePayoutTracker({ payout }) {
             <span className="text-[7px] font-semibold uppercase tracking-[0.1em] text-[#555]">Trader receives</span>
             <strong className="mt-1 block font-mono text-[10px] text-[#aaa]">
               {payout.settlementAmount == null
-                ? "Provider pending"
+                ? (payout.method === "SWIFT" ? "Awaiting Finance USD quote" : "Provider pending")
                 : payout.settlementCurrency === "INR"
                   ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(number(payout.settlementAmount))
                   : `${number(payout.settlementAmount).toLocaleString("en-US")} ${payout.settlementCurrency || ""}`}
@@ -546,6 +547,8 @@ function ActivePayoutTracker({ payout }) {
             <strong className="mt-1 block truncate font-mono text-[9px] text-[#aaa]">{reference || "Appears after transfer"}</strong>
           </div>
         </div>
+        {payout.method === "SWIFT" && payout.quoteStatus === "LOCKED" && !payout.swiftQuoteAcceptedAt &&
+          <div className="mt-4"><SwiftQuoteResponse amount={usd(payout.settlementAmount)} onRespond={onSwiftResponse} /></div>}
       </div>
     </section>
   );
@@ -605,6 +608,7 @@ function PayoutHistory({ items, onCertificate }) {
 }
 
 export default function PayoutCenter({ account, savedDetails }) {
+  const { getAccessToken } = useAuth();
   const { overview, history, loading, error, retry } = usePayoutData(account);
   const [requestOpen, setRequestOpen] = useState(false);
   const [certificate, setCertificate] = useState(null);
@@ -613,6 +617,19 @@ export default function PayoutCenter({ account, savedDetails }) {
   const realized = overview?.performance?.realizedProfitUsd;
   const available = overview?.ledger?.availableUsd;
   const activePayout = overview?.ledger?.activePayout;
+  async function respondToSwiftQuote(accept) {
+    const token = await getAccessToken();
+    if (!token) throw new Error("Your ACG Funded session has expired.");
+    const path = `/api/customer/accounts/${encodeURIComponent(account.accountId)}/payouts/${encodeURIComponent(activePayout.payoutId)}/swift-quote`;
+    const response = await fetch(API_URL + path, {
+      method: "POST", cache: "no-store",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ accept, amountUsd: String(activePayout.settlementAmount) }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.message || "Unable to update the SWIFT payout.");
+    retry();
+  }
   const blockers = overview?.eligibility?.blockers || [];
   const hasCompletedPayout = number(overview?.ledger?.payoutCount) > 0
     || history.some(item => String(item.status || "").toUpperCase() === "PAID");
@@ -738,7 +755,7 @@ export default function PayoutCenter({ account, savedDetails }) {
 
       <Journey overview={overview} />
 
-      {activePayout && <ActivePayoutTracker payout={activePayout} />}
+      {activePayout && <ActivePayoutTracker payout={activePayout} onSwiftResponse={respondToSwiftQuote} />}
 
       <section className="rounded-2xl border border-white/[0.08] bg-[#0A0A0A] p-5 sm:p-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">

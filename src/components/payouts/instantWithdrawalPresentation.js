@@ -14,6 +14,25 @@ export function withdrawalUsd(cents) {
   return `$${whole.format(amount / 100n)}.${(amount % 100n).toString().padStart(2, "0")}`;
 }
 
+export function withdrawalSettlement(details) {
+  if (!details.method) return withdrawalUsdt(details.netUsdtUnits);
+  if (details.settlementCents == null) return "USD quote pending";
+  if (details.settlementCurrency === "INR") {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2,
+    }).format(Number(details.settlementCents) / 100);
+  }
+  return withdrawalUsd(details.settlementCents) + " USD";
+}
+
+export function withdrawalState(details) {
+  if (details.status === "RESERVED" && details.method === "SWIFT" && !details.swiftQuoteAcceptedAt) {
+    return details.settlementCents ? "Awaiting customer acceptance" : "Awaiting Finance USD quote";
+  }
+  if (details.status === "SUBMITTED" && details.method) return "Awaiting Finance receipt verification";
+  return withdrawalStatus[details.status];
+}
+
 export function withdrawalUsdt(units) {
   const amount = BigInt(units);
   const fraction = (amount % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "").padEnd(2, "0");
