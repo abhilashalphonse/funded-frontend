@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, Clock3, Minus, Plus, ShieldCheck, Zap } from 'lucide-react';
+import { ArrowRight, Check, CircleCheck, Clock3, Minus, Plus, ShieldCheck, Zap } from 'lucide-react';
 import InstantSandboxCheckout from './InstantSandboxCheckout.jsx';
-import googlePay from '../../assets/instant-payments/google-pay.png';
-import phonePe from '../../assets/instant-payments/phonepe.svg';
-import paytm from '../../assets/instant-payments/paytm.png';
-import usdt from '../../assets/instant-payments/usdt.png';
 import { trackEvent } from '../../utils/analytics.js';
 import {
   getInstantLaunchPriceCents,
@@ -47,11 +43,7 @@ const ruleTabs = [
   { id: 'risk', label: 'Trading & Risk Rules' },
 ];
 
-const paymentMarks = [
-  { name: 'Google Pay', image: googlePay, className: 'h-[23px] w-auto' },
-  { name: 'PhonePe', image: phonePe, className: 'h-5 w-auto' },
-  { name: 'Paytm', image: paytm, className: 'h-[15px] w-auto' },
-];
+const paymentMethods = singleStage ? ['USDT'] : ['G Pay', 'PhonePe', 'Paytm', 'USDT'];
 
 function AccountSizeOptions({ selected, onSelect, prices }) {
   return (
@@ -181,19 +173,14 @@ function InstantRules({ quote }) {
   );
 }
 
-function InstantPaymentMarks() {
+function InstantPaymentMethods() {
   return (
-    <ul aria-label="Payment method icons" className="mt-3 flex flex-wrap items-center gap-1.5">
-      {!singleStage && paymentMarks.map(({ name, image, className }) => (
-        <li key={name} className="flex h-8 items-center justify-center rounded-md bg-zinc-100 px-1.5">
-          <img alt={name} src={image} className={className} />
-        </li>
-      ))}
-      <li className="flex h-8 items-center gap-0.5 rounded-md border border-white/10 bg-white/[0.04] py-0.5 pr-1.5 pl-0.5 text-[10px] font-semibold text-zinc-200">
-        <img alt="" src={usdt} className="size-6" />
-        USDT
-      </li>
-    </ul>
+    <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[11px] leading-5 text-zinc-400">
+      <span>Pay with</span>
+      <ul aria-label="Payment methods" className="flex flex-wrap gap-x-3 gap-y-1">
+        {paymentMethods.map(method => <li key={method}>{method}</li>)}
+      </ul>
+    </div>
   );
 }
 
@@ -280,7 +267,7 @@ export default function InstantAccountsSection({ onSignIn, onOpenAccount, resume
       ref={stage}
       aria-labelledby="instant-accounts-heading"
       tabIndex={-1}
-      className="scroll-mt-14 border-t border-white/[0.08] bg-brand-canvas px-4 py-14 text-white sm:px-8 sm:py-18"
+      className="scroll-mt-14 border-t border-white/[0.08] bg-brand-canvas px-4 py-14 text-white [--instant-accent:#E5B500] sm:px-8 sm:py-18"
     >
       <div className="mx-auto max-w-6xl">
         <div className="grid gap-8 lg:min-h-[calc(100svh-10rem)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.04fr)] lg:items-start lg:gap-12 xl:gap-16" data-instant-configurator>
@@ -308,7 +295,6 @@ export default function InstantAccountsSection({ onSignIn, onOpenAccount, resume
                 </li>
               ))}
             </ul>
-            {sandboxCheckoutEnabled && <p className="mt-3 max-w-lg text-xs leading-5 text-zinc-400">Receive $1,000 in ACG Rewards once per account if the full quoted USDT payment is not recorded on-chain within 24 hours of accepting your first complete eligible reward claim.</p>}
 
             <div className="mt-7 border-t border-white/10 pt-4 sm:mt-9">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -318,17 +304,21 @@ export default function InstantAccountsSection({ onSignIn, onOpenAccount, resume
                   onClick={() => { terms.current.open = true; }}
                   className="text-xs text-zinc-300 underline underline-offset-2 hover:text-white"
                 >
-                  View terms
+                  View full rules
                 </a>
               </div>
-              <dl className="mt-3 grid grid-cols-3 gap-x-2 sm:gap-x-5">
+              <dl className="mt-4 grid grid-cols-3 divide-x divide-white/[0.08]">
                 {tradingLimits.map(({ label, value }) => (
-                  <div key={label} className="flex flex-col-reverse justify-end gap-1">
+                  <div key={label} className="flex flex-col-reverse justify-end gap-1 px-2 first:pl-0 last:pr-0 sm:px-4">
                     <dt className="text-[11px] leading-4 text-zinc-400 sm:text-xs">{label}</dt>
                     <dd className="text-2xl font-medium tabular-nums tracking-tight">{value}</dd>
                   </div>
                 ))}
               </dl>
+              <p className="mt-5 flex items-center gap-2 border-t border-white/10 pt-4 text-xs leading-5 text-zinc-400">
+                <CircleCheck aria-hidden="true" size={14} className="shrink-0" />
+                Clear rules. Fast payouts. No hidden steps.
+              </p>
             </div>
           </div>
 
@@ -358,7 +348,7 @@ export default function InstantAccountsSection({ onSignIn, onOpenAccount, resume
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                   <dt className="text-xs font-medium text-zinc-200">Avg. Reward</dt>
                   <dd className="tabular-nums">
-                    <span className="text-sm font-semibold text-brand-gold">{avgReward}</span>
+                    <span className="text-sm font-semibold text-[color:var(--instant-accent)]">{avgReward}</span>
                     <span className="ml-1 text-xs text-zinc-400">{hasExtras ? `across ${accountCount} accounts` : "per account"}</span>
                   </dd>
                 </div>
@@ -398,12 +388,12 @@ export default function InstantAccountsSection({ onSignIn, onOpenAccount, resume
                   setReviewOpen(true);
                   review.current?.showModal();
                 }}
-                className="flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-white px-1.5 py-2 text-center text-xs font-semibold text-brand-canvas transition hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white/70 active:scale-[0.99] sm:gap-2 sm:text-sm"
+                className="flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[var(--instant-accent)] px-1.5 py-2 text-center text-xs font-semibold text-brand-canvas transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--instant-accent)] active:scale-[0.99] sm:gap-2 sm:text-sm"
               >
                 Get Instant Access <ArrowRight aria-hidden="true" size={16} className="shrink-0" />
               </button>
             </div>
-            <InstantPaymentMarks />
+            <InstantPaymentMethods />
           </section>
         </div>
 
