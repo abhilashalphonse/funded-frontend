@@ -1,5 +1,5 @@
-// Proposed V5 single-account prices for the landing preview. A live checkout
-// must use a Funded server quote, including any independently priced bundle.
+// The approved V5 prices are also available in the storefront while checkout
+// is closed. Once checkout opens, the Funded quote remains authoritative.
 export const INSTANT_PREVIEW_TIERS = Object.freeze([
   Object.freeze({ allocation: 1_000, standardFeeCents: 4_500, avgRewardUsdCents: 13_840 }),
   Object.freeze({ allocation: 2_500, standardFeeCents: 9_900, avgRewardUsdCents: 29_475 }),
@@ -12,7 +12,7 @@ export const INSTANT_PREVIEW_PROMO_PERCENT = 35;
 export const INSTANT_SCALING_MAX = 25_000;
 export const INSTANT_MINIMUM_REWARD_CREDIT = 7;
 
-// Additional percentages from the design reference for the gated mockup.
+// The second and third accounts are discounted from the rounded launch price.
 const previewQuantityDiscounts = [0, 10, 15];
 export const INSTANT_PREVIEW_QUANTITIES = Object.freeze(previewQuantityDiscounts.map((_, index) => index + 1));
 

@@ -43,7 +43,7 @@ const ruleTabs = [
   { id: 'risk', label: 'Trading & Risk Rules' },
 ];
 
-const paymentMethods = singleStage ? ['USDT'] : ['G Pay', 'PhonePe', 'Paytm', 'USDT'];
+const paymentMethods = singleStage || liveCheckoutEnabled ? ['USDT'] : ['G Pay', 'PhonePe', 'Paytm', 'USDT'];
 
 function AccountSizeOptions({ selected, onSelect, prices }) {
   return (
@@ -95,7 +95,7 @@ function InstantRules({ quote }) {
       { label: 'On demand', value: '24h at 5% (' + dollars.format(quote.onDemandMinimum) + ')' },
       { label: 'Regular rewards', value: 'Day 7+ at 1% (' + dollars.format(quote.regularMinimum) + ')' },
       { label: 'Cycle cap', value: '6% gross (' + dollars.format(quote.grossCycleCap) + ')' },
-      { label: 'Planned scaling', value: 'Up to ' + dollars.format(INSTANT_SCALING_MAX) + ' per account' },
+      { label: 'Scaling', value: 'Up to ' + dollars.format(INSTANT_SCALING_MAX) + ' per account' },
     ],
     [
       ...tradingLimits.map(({ label, value, detail }) => ({ label, value: value + ' · ' + detail })),
