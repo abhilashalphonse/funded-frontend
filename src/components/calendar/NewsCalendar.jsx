@@ -169,17 +169,18 @@ export default function NewsCalendar({ account }) {
 
   useEffect(() => {
     const initialRequest = setTimeout(() => void load(), 0);
-    const refresh = setInterval(() => void load({ silent: true }), 5 * 60 * 1000);
+    const refresh = setInterval(() => void load({ silent: true }), instant ? 30_000 : 5 * 60 * 1000);
     return () => {
       clearTimeout(initialRequest);
       clearInterval(refresh);
       cancelLoad();
     };
-  }, [load, cancelLoad]);
+  }, [load, cancelLoad, instant]);
 
   const events = Array.isArray(data?.events) ? data.events : [];
   const currencyOptions = instant && Array.isArray(data?.currencyOptions) ? data.currencyOptions : CURRENCIES;
-  const instantCalendarUnavailable = instant && data && data.dataStatus !== "LIVE";
+  const instantCalendarUnavailable = instant && data
+    && (data.dataStatus !== "LIVE" || !(now < Date.parse(data.freshUntil)));
   const nextEvent = events.find(event => {
     const time = eventTime(event);
     return time && time.getTime() >= now - 60_000;
@@ -263,12 +264,12 @@ export default function NewsCalendar({ account }) {
             : "A verified Instant calendar is temporarily unavailable."}
         </div>
       )}
-      {instant && data?.partialCoverage && (
+      {instant && !instantCalendarUnavailable && data?.partialCoverage && (
         <p role="status" className="px-1 text-[10px] leading-5 text-amber-300">
           Only the portion of this date range covered by the verified calendar is shown.
         </p>
       )}
-      {instant && data?.unresolvedEvents && (
+      {instant && !instantCalendarUnavailable && data?.unresolvedEvents && (
         <p role="status" className="px-1 text-[10px] leading-5 text-amber-300">
           Some releases are missing a verified time or currency. They may require review when you claim a reward.
         </p>
