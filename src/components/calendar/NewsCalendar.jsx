@@ -271,7 +271,7 @@ export default function NewsCalendar({ account }) {
       )}
       {instant && !instantCalendarUnavailable && data?.unresolvedEvents && (
         <p role="status" className="px-1 text-[10px] leading-5 text-amber-300">
-          Some releases are missing a verified time or currency. They may require review when you claim a reward.
+          Some releases are missing a verified time or affected market. Related rewards may need review.
         </p>
       )}
 

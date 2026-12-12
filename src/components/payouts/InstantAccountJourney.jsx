@@ -98,6 +98,7 @@ export default function InstantAccountJourney({ account, onOpenPayouts, showClai
       </header>
       {(restricted || progress?.blocked) && <p className="text-sm text-amber-200">This account is restricted. You can still view your history, track pending claims and withdraw settled ACG Rewards.</p>}
       {error && <p className="text-sm text-zinc-400">Reward objectives are temporarily unavailable. Your ACG Rewards wallet is still available in Payouts.</p>}
+      {progress?.rewardEvidenceStatus === "CALENDAR_REVIEW" && <p role="status" className="text-sm text-amber-200">This reward needs calendar evidence review. Trading and withdrawals from your settled ACG Rewards wallet remain available under the usual account rules.</p>}
       {!progress && !error && <p className="text-sm text-zinc-400" role="status">Loading reward objectives…</p>}
       {progress && (
         <>
