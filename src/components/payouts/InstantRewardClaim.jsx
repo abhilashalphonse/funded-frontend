@@ -107,8 +107,8 @@ export default function InstantRewardClaim({ accountId, plans, intake, request, 
   }
 
   return (
-    <div className="space-y-3 rounded-xl border border-white/10 p-4">
-      <h3 className="text-sm font-semibold">Request an Instant reward</h3>
+    <section className="space-y-3 rounded-xl border border-white/10 p-4" aria-labelledby="instant-reward-claim-title">
+      <h3 id="instant-reward-claim-title" className="text-sm font-semibold">Request an Instant reward</h3>
       {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
       {!draft ? (
@@ -156,6 +156,6 @@ export default function InstantRewardClaim({ accountId, plans, intake, request, 
           </div>
         </>
       )}
-    </div>
+    </section>
   );
 }
