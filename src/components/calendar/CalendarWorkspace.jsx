@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { BarChart3, CalendarDays } from "lucide-react";
 import NewsCalendar from "./NewsCalendar.jsx";
 import TradingCalendar from "./TradingCalendar.jsx";
@@ -33,7 +33,7 @@ export default function CalendarWorkspace({ account }) {
 
       {mode === "trading"
         ? <TradingCalendar account={account} />
-        : <NewsCalendar account={account} />}
+        : <NewsCalendar key={account?.accountId || "no-account"} account={account} />}
     </div>
   );
 }

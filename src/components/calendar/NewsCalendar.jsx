@@ -1,10 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CalendarDays,
   CheckCircle2,
-  ChevronRight,
-  Clock3,
   ExternalLink,
   RefreshCw,
   ShieldAlert,
@@ -27,8 +25,13 @@ function addDays(date, amount) {
   return next;
 }
 
-function rangeFor(mode) {
+function rangeFor(mode, utc) {
   const today = new Date();
+  if (utc) {
+    const utcDay = offset => new Date(today.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+    const from = utcDay(mode === "tomorrow" ? 1 : 0);
+    return { from, to: mode === "week" ? utcDay(6) : from };
+  }
   if (mode === "tomorrow") {
     const tomorrow = addDays(today, 1);
     return { from: localDateKey(tomorrow), to: localDateKey(tomorrow) };
@@ -85,6 +88,12 @@ function countdownLabel(timestamp, now) {
 
 function restrictionText(restriction) {
   if (!restriction) return { tone: "neutral", title: "Rule unavailable", detail: "Restriction status is unavailable." };
+  if (restriction.status === "INSTANT_REWARD") {
+    return {
+      tone: "allowed", title: "Trading allowed · Reward adjustment",
+      detail: "Fills within 5 minutes of the release and positions open at the release can affect your reward.",
+    };
+  }
   if (restriction.status === "ALLOWED") {
     return { tone: "allowed", title: "News trading allowed", detail: "This account does not restrict trading around this event." };
   }
@@ -107,12 +116,15 @@ function restrictionText(restriction) {
 
 export default function NewsCalendar({ account }) {
   const { getAccessToken } = useAuth();
+  const instant = account?.accountMode === "INSTANT";
+  const accountId = account?.accountId;
+  const pendingRequest = useRef(null);
   const [range, setRange] = useState("today");
   const [currencies, setCurrencies] = useState([]);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(Date.now);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -120,47 +132,58 @@ export default function NewsCalendar({ account }) {
   }, []);
 
   const load = useCallback(async ({ silent = false } = {}) => {
+    pendingRequest.current?.abort();
+    const request = new AbortController();
+    pendingRequest.current = request;
     try {
       if (!silent) setLoading(true);
       setError("");
       const token = await getAccessToken();
+      if (request.signal.aborted) return;
       if (!token) throw new Error("Your ACG Funded session has expired.");
 
-      const selectedRange = rangeFor(range);
+      const selectedRange = rangeFor(range, instant);
       const params = new URLSearchParams(selectedRange);
       if (currencies.length) params.set("currencies", currencies.join(","));
-      if (account?.accountId) params.set("accountId", account.accountId);
+      if (accountId) params.set("accountId", accountId);
+      if (instant) params.set("product", "instant");
 
       const response = await fetch(`${API_URL}/api/customer/news-calendar?${params.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
+        signal: request.signal,
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload?.message || "Unable to load economic calendar.");
-      setData(payload?.data || null);
+      if (!request.signal.aborted) setData(payload?.data || null);
     } catch (loadError) {
-      setError(loadError?.message || "Unable to load economic calendar.");
+      if (!request.signal.aborted) {
+        if (instant) setData(null);
+        setError(loadError?.message || "Unable to load economic calendar.");
+      }
     } finally {
-      if (!silent) setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
-  }, [account?.accountId, currencies, getAccessToken, range]);
+  }, [accountId, currencies, getAccessToken, instant, range]);
+
+  const cancelLoad = useCallback(() => pendingRequest.current?.abort(), []);
 
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  useEffect(() => {
-    const timer = setInterval(() => void load({ silent: true }), 5 * 60 * 1000);
-    return () => clearInterval(timer);
-  }, [load]);
+    const initialRequest = setTimeout(() => void load(), 0);
+    const refresh = setInterval(() => void load({ silent: true }), 5 * 60 * 1000);
+    return () => {
+      clearTimeout(initialRequest);
+      clearInterval(refresh);
+      cancelLoad();
+    };
+  }, [load, cancelLoad]);
 
   const events = Array.isArray(data?.events) ? data.events : [];
-  const nextEvent = useMemo(
-    () => events.find(event => {
-      const time = eventTime(event);
-      return time && time.getTime() >= now - 60_000;
-    }) || null,
-    [events, now],
-  );
+  const currencyOptions = instant && Array.isArray(data?.currencyOptions) ? data.currencyOptions : CURRENCIES;
+  const instantCalendarUnavailable = instant && data && data.dataStatus !== "LIVE";
+  const nextEvent = events.find(event => {
+    const time = eventTime(event);
+    return time && time.getTime() >= now - 60_000;
+  });
 
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "Local time";
   const toggleCurrency = currency => {
@@ -181,6 +204,7 @@ export default function NewsCalendar({ account }) {
             <h2 className="mt-3 text-[clamp(1.4rem,4vw,2rem)] font-semibold tracking-[-0.04em] text-white">Economic Calendar</h2>
             <p className="mt-2 max-w-2xl text-[11px] leading-5 text-[#757575]">
               High-impact economic releases only. Times are shown in {timezone}.
+              {instant && " Date filters use UTC."}
             </p>
           </div>
 
@@ -211,7 +235,7 @@ export default function NewsCalendar({ account }) {
             >
               All
             </button>
-            {CURRENCIES.map(currency => (
+            {currencyOptions.map(currency => (
               <button
                 type="button"
                 key={currency}
@@ -231,6 +255,24 @@ export default function NewsCalendar({ account }) {
           The provider is temporarily unavailable. Showing the most recent cached calendar.
         </div>
       )}
+      {instantCalendarUnavailable && (
+        <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/20 bg-amber-500/[0.05] px-4 py-3 text-[10px] leading-5 text-amber-300">
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          {data.dataStatus === "PENDING_VALIDATION"
+            ? "The Instant calendar is awaiting feed validation."
+            : "A verified Instant calendar is temporarily unavailable."}
+        </div>
+      )}
+      {instant && data?.partialCoverage && (
+        <p role="status" className="px-1 text-[10px] leading-5 text-amber-300">
+          Only the portion of this date range covered by the verified calendar is shown.
+        </p>
+      )}
+      {instant && data?.unresolvedEvents && (
+        <p role="status" className="px-1 text-[10px] leading-5 text-amber-300">
+          Some releases are missing a verified time or currency. They may require review when you claim a reward.
+        </p>
+      )}
 
       {error && !data && (
         <section className="grid min-h-[230px] place-items-center rounded-xl border border-white/[0.08] bg-[#080808] px-6 text-center">
@@ -249,10 +291,10 @@ export default function NewsCalendar({ account }) {
         <section className="grid min-h-[230px] place-items-center rounded-xl border border-white/[0.08] bg-[#080808] text-[11px] text-[#666]">
           Loading high-impact events…
         </section>
-      ) : data && (
+      ) : data && !instantCalendarUnavailable && (
         <>
           {nextEvent && (
-            <NextEventCard event={nextEvent} now={now} />
+            <NextEventCard event={nextEvent} now={now} instant={instant} />
           )}
 
           <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#080808]">
@@ -271,26 +313,30 @@ export default function NewsCalendar({ account }) {
             {events.length === 0 ? (
               <div className="px-5 py-14 text-center">
                 <CheckCircle2 size={19} className="mx-auto text-[#555]" />
-                <h4 className="mt-3 text-[11px] font-medium text-white">No high-impact events</h4>
-                <p className="mt-1 text-[9px] text-[#5f5f5f]">No matching high-impact releases are scheduled for this selection.</p>
+                <h4 className="mt-3 text-[11px] font-medium text-white">
+                  {instant && (data.partialCoverage || data.unresolvedEvents) ? "No matching verified events" : "No high-impact events"}
+                </h4>
+                {!data.partialCoverage && !data.unresolvedEvents && <p className="mt-1 text-[9px] text-[#5f5f5f]">No matching high-impact releases are scheduled for this selection.</p>}
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
-                {events.map(event => <EventRow key={event.id} event={event} now={now} />)}
+                {events.map(event => <EventRow key={event.id} event={event} now={now} instant={instant} />)}
               </div>
             )}
           </section>
 
           <div className="flex flex-col gap-2 px-1 text-[9px] leading-4 text-[#4f4f4f] sm:flex-row sm:items-center sm:justify-between">
-            <span>Economic calendar data provided by FinanceCalendar.com.</span>
-            <a
-              href={data?.attribution?.url || "https://www.financecalendar.com"}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-[#777] transition hover:text-white"
-            >
-              FinanceCalendar.com <ExternalLink size={9} />
-            </a>
+            <span>{instant ? "Calendar published by ACG Trader." : "Economic calendar data provided by FinanceCalendar.com."}</span>
+            {(!instant || data.attribution) && (
+              <a
+                href={data?.attribution?.url || "https://www.financecalendar.com"}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-[#777] transition hover:text-white"
+              >
+                {instant ? data.attribution.source : "FinanceCalendar.com"} <ExternalLink size={9} />
+              </a>
+            )}
           </div>
         </>
       )}
@@ -298,7 +344,7 @@ export default function NewsCalendar({ account }) {
   );
 }
 
-function NextEventCard({ event, now }) {
+function NextEventCard({ event, now, instant }) {
   const rule = restrictionText(event.restriction);
   return (
     <section className="rounded-2xl border border-white/[0.11] bg-[#090909] p-4 sm:p-5">
@@ -319,18 +365,18 @@ function NextEventCard({ event, now }) {
         </div>
       </div>
 
-      <div className="mt-5 grid gap-2 sm:grid-cols-3">
+      {!instant && <div className="mt-5 grid gap-2 sm:grid-cols-3">
         <ValueStat label="Forecast" value={event.forecast} />
         <ValueStat label="Previous" value={event.previous} />
         <ValueStat label="Actual" value={event.actual} emphasized={event.actual != null} />
-      </div>
+      </div>}
 
       <RuleBox rule={rule} />
     </section>
   );
 }
 
-function EventRow({ event, now }) {
+function EventRow({ event, now, instant }) {
   const rule = restrictionText(event.restriction);
   return (
     <div className="grid gap-4 px-4 py-4 sm:px-5 lg:grid-cols-[105px_minmax(0,1fr)_270px] lg:items-center">
@@ -347,11 +393,11 @@ function EventRow({ event, now }) {
         </div>
         <h4 className="mt-2 text-[11px] font-medium leading-5 text-[#dedede]">{event.title}</h4>
         {event.affectedMarkets?.groups?.length > 0 && <p className="mt-1 text-[8px] text-[#555]">Affected: {event.affectedMarkets.groups.join(" · ")}</p>}
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[9px]">
+        {!instant && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[9px]">
           <span className="text-[#555]">Forecast <strong className="font-mono font-medium text-[#999]">{valueLabel(event.forecast)}</strong></span>
           <span className="text-[#555]">Previous <strong className="font-mono font-medium text-[#999]">{valueLabel(event.previous)}</strong></span>
           <span className="text-[#555]">Actual <strong className="font-mono font-medium text-white">{valueLabel(event.actual)}</strong></span>
-        </div>
+        </div>}
       </div>
 
       <div className={`rounded-lg border px-3 py-2.5 ${rule.tone === "restricted" ? "border-rose-500/20 bg-rose-500/[0.05]" : rule.tone === "allowed" ? "border-emerald-500/20 bg-emerald-500/[0.04]" : "border-white/[0.07] bg-white/[0.02]"}`}>
