@@ -1,0 +1,152 @@
+.instant-payout-certificate {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  container-type: inline-size;
+  background: #07080b;
+  color: #f5f5f5;
+  font-family: system-ui, sans-serif;
+  isolation: isolate;
+}
+
+.instant-certificate-artwork,
+.instant-certificate-border {
+  position: absolute;
+  pointer-events: none;
+}
+
+.instant-certificate-artwork {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+
+.instant-certificate-border {
+  inset: 0.8cqw;
+  border: max(1px, 0.1cqw) solid #dfe1e575;
+  border-radius: 2.15cqw;
+  z-index: -1;
+}
+
+.instant-certificate-brand {
+  position: absolute;
+  top: 5.8%;
+  left: 3.5%;
+  display: flex;
+  align-items: center;
+  gap: 0.4cqw;
+  font-size: 1.65cqw;
+  font-style: italic;
+  font-weight: 850;
+  letter-spacing: -0.035em;
+}
+
+.instant-certificate-brand img {
+  width: 4.3cqw;
+  height: auto;
+}
+
+.instant-certificate-title,
+.instant-certificate-awarded,
+.instant-certificate-name,
+.instant-certificate-tagline,
+.instant-certificate-amount {
+  position: absolute;
+  left: 50%;
+  width: 79%;
+  transform: translateX(-50%);
+  margin: 0;
+  text-align: center;
+  line-height: 1.13;
+}
+
+.instant-certificate-title {
+  top: 19.3%;
+  font-size: 4cqw;
+  font-weight: 350;
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+  color: #e2e3e5;
+  text-shadow: 0 0.14cqw 0 #65676e;
+}
+
+.instant-certificate-awarded {
+  top: 29.4%;
+  font-size: 1.8cqw;
+  letter-spacing: 0.17em;
+}
+
+.instant-certificate-name {
+  top: 33.6%;
+  padding: 0 1cqw;
+  max-height: 8.6cqw;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 4.05cqw;
+  font-weight: 750;
+  text-shadow: 0 0.15cqw 0 #777981;
+}
+
+.instant-certificate-tagline {
+  top: 43.1%;
+  font-size: 1.55cqw;
+  color: #d3d4d7;
+  font-style: italic;
+  letter-spacing: 0.16em;
+}
+
+.instant-certificate-amount {
+  top: 48.5%;
+  width: 70%;
+  color: #36dc88;
+  font-size: 8.1cqw;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0.28cqw 0 #257d54;
+}
+
+.instant-certificate-meta {
+  position: absolute;
+  top: 63.5%;
+  left: 27.5%;
+  right: 29.8%;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1cqw;
+  color: #e1e2e5;
+  font-size: 1.47cqw;
+  white-space: nowrap;
+}
+
+.instant-certificate-verification {
+  position: absolute;
+  top: 50.3%;
+  right: 6.9%;
+  display: grid;
+  justify-items: center;
+  gap: 0.55cqw;
+  color: #e1e2e5;
+  font-size: 1.28cqw;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.instant-certificate-verification:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+  border-radius: 0.7cqw;
+}
+
+.instant-certificate-verification img {
+  width: 8.9cqw;
+  height: 8.9cqw;
+  border-radius: 0.65cqw;
+  background: #fff;
+  image-rendering: pixelated;
+}
+

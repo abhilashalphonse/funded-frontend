@@ -7,12 +7,28 @@ import InstantRewardClaim from "./InstantRewardClaim.jsx";
 import InstantAccountJourney from "./InstantAccountJourney.jsx";
 import { ManualPayoutFields, payoutDestinations } from "./SavedPayoutDetails.jsx";
 import SwiftQuoteResponse from "./SwiftQuoteResponse.jsx";
-import { instantLiveEnabled, instantRewardJourneyEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
+import { instantCertificateSessionKey, isInstantCertificateId, instantLiveEnabled, instantRewardJourneyEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
 
 const endpoint = `${import.meta.env.VITE_API_URL || ""}/api/instant`;
 const actionStyle = "min-h-10 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40";
 const quietStyle = "min-h-10 rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300 hover:bg-white/5 disabled:opacity-40";
 const fieldStyle = "mt-1 block min-h-10 w-full rounded-lg border border-white/10 bg-[#111] px-3 text-sm text-white";
+function verifiedReceipt(withdrawal) {
+  return withdrawal?.status === "SETTLED" && Number.isFinite(Date.parse(withdrawal.settledAt))
+    && Boolean(withdrawal.transactionId || withdrawal.transferReference);
+}
+
+function certificateFromReceipt(withdrawal, awardedTo) {
+  return {
+    status: "PAID",
+    awardedTo,
+    settledAmountLabel: withdrawalSettlement(withdrawal),
+    paidAt: withdrawal.settledAt,
+    method: withdrawal.method ? payoutDestinations[withdrawal.method].label : "USDT · TRC20",
+    certificateId: withdrawal.withdrawalId,
+  };
+}
+
 const activityLabels = {
   REWARD_CREDIT: "Reward credited",
   GUARANTEE_CREDIT: "Guarantee credited",
@@ -36,6 +52,11 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
   const [amount, setAmount] = useState("");
   const [quote, setQuote] = useState(null);
   const [certificate, setCertificate] = useState(null);
+  const [linkedCertificate] = useState(() => {
+    const id = window.sessionStorage.getItem(instantCertificateSessionKey);
+    return isInstantCertificateId(id) ? id : null;
+  });
+  const awardedTo = String(user?.user_metadata?.full_name || user?.user_metadata?.name || "").trim();
   const [busy, setBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const quoteHeading = useRef(null);
@@ -70,6 +91,27 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
     });
     return () => controller.abort();
   }, [request, refreshKey]);
+
+  useEffect(() => {
+    if (!linkedCertificate) return;
+    const controller = new AbortController();
+    const unavailable = () => setError("This payout certificate is unavailable for this account.");
+    void request("/withdrawals/" + encodeURIComponent(linkedCertificate), undefined, controller.signal).then(result => {
+      if (controller.signal.aborted) return;
+      if (result?.withdrawalId === linkedCertificate && verifiedReceipt(result)) {
+        setCertificate(certificateFromReceipt(result, awardedTo));
+      } else {
+        unavailable();
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) unavailable();
+    }).finally(() => {
+      if (!controller.signal.aborted && window.sessionStorage.getItem(instantCertificateSessionKey) === linkedCertificate) {
+        window.sessionStorage.removeItem(instantCertificateSessionKey);
+      }
+    });
+    return () => controller.abort();
+  }, [linkedCertificate, request, awardedTo]);
 
   useEffect(() => {
     if (quote) quoteHeading.current?.focus();
@@ -134,7 +176,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
     }
   }
 
-  if (!available || (overview && !showWhenEmpty && !overview.hasWallet && !plans.length && !overview.history.length)) return fallback;
+  if (!linkedCertificate && (!available || (overview && !showWhenEmpty && !overview.hasWallet && !plans.length && !overview.history.length))) return fallback;
 
   return (
     <section className="space-y-5 rounded-2xl border border-white/10 bg-[#080808] p-5 text-white sm:p-6" aria-labelledby="instant-withdrawal-title">
@@ -259,16 +301,10 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
                         </div>
                       </details>
                     ) : item.transactionId && <p className="break-all font-mono text-[11px] text-zinc-400">{item.transactionId}</p>}
-                    {item.status === "SETTLED" && item.settledAt && (item.transactionId || item.transferReference) && (
-                      <button type="button" className={quietStyle} onClick={() => setCertificate({
-                        status: "PAID",
-                        awardedTo: String(user?.user_metadata?.full_name || user?.user_metadata?.name || '').trim(),
-                        settledAmountLabel: withdrawalSettlement(item),
-                        paidAt: item.settledAt,
-                        method: item.method ? payoutDestinations[item.method].label : "USDT · TRC20",
-                        payoutId: item.withdrawalId,
-                        certificateId: item.withdrawalId,
-                      })}>View payout certificate</button>
+                    {verifiedReceipt(item) && (
+                      <button type="button" className={quietStyle} onClick={() => setCertificate(certificateFromReceipt(item, awardedTo))}>
+                        View payout certificate
+                      </button>
                     )}
                   </li>
                 ))}

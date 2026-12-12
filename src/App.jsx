@@ -13,6 +13,7 @@ import RulesPage from "./components/ui/RulesPage.jsx";
 import { captureAttribution, getAnalyticsSessionId, getAttribution, trackEvent } from "./utils/analytics.js";
 
 import { INSTANT_PREVIEW_TIERS, INSTANT_PREVIEW_QUANTITIES } from "./utils/instantPreview.js";
+import { instantCertificateSessionKey, isInstantCertificateId } from "./components/payouts/instantWithdrawalPresentation.js";
 
 const instantSelectionKey = "acg:instantSelection";
 
@@ -128,6 +129,8 @@ function App() {
     const params = new URLSearchParams(window.location.search);
     if (params.get("postPurchase") === "dashboard" && params.get("view") === "payouts") {
       window.sessionStorage.setItem("acg:postPurchaseView", "payouts");
+      const certificateId = params.get("certificate");
+      if (isInstantCertificateId(certificateId)) window.sessionStorage.setItem(instantCertificateSessionKey, certificateId);
     }
     return window.sessionStorage.getItem("acg:postPurchaseView") || "";
   });

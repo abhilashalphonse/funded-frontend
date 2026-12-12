@@ -2,6 +2,18 @@ export const instantLiveEnabled = import.meta.env?.VITE_INSTANT_LIVE_ENABLED ===
 export const instantWithdrawalsEnabled = instantLiveEnabled || import.meta.env?.VITE_INSTANT_STAGING_WITHDRAWALS === "true";
 export const instantRewardJourneyEnabled = instantLiveEnabled || import.meta.env?.VITE_INSTANT_STAGING_SINGLE_LAUNCH === "true" || import.meta.env?.VITE_INSTANT_STAGING_FULL_V5 === "true";
 
+export const instantCertificateSessionKey = "acg:instantCertificate";
+
+export function isInstantCertificateId(value) {
+  return typeof value === "string" && /^instant-wd:[A-Za-z0-9_-]{1,96}$/.test(value);
+}
+
+export function instantCertificateUrl(certificateId, origin) {
+  const url = new URL("/", origin);
+  url.search = new URLSearchParams({ postPurchase: "dashboard", view: "payouts", certificate: certificateId });
+  return url.href;
+}
+
 const whole = new Intl.NumberFormat("en-US");
 
 export function withdrawalCents(value) {
