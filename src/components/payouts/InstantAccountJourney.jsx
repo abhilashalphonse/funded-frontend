@@ -22,6 +22,79 @@ function Stat({ label, children }) {
   return <div><dt className="text-xs text-zinc-400">{label}</dt><dd className="mt-1 text-sm font-medium tabular-nums text-white">{children}</dd></div>;
 }
 
+function InstantScaling({ accountId, refreshKey }) {
+  const { getAccessToken } = useAuth();
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const url = endpoint + encodeURIComponent(accountId) + "/scaling";
+  const progress = result?.accountId === accountId ? result.progress : null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function read() {
+      const token = await getAccessToken();
+      if (!token || controller.signal.aborted) return;
+      const response = await fetch(url, {
+        cache: "no-store", signal: controller.signal, headers: { Authorization: "Bearer " + token },
+      });
+      if (response.status === 404) return;
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.message);
+      if (!controller.signal.aborted) {
+        setError("");
+        setResult({ accountId, progress: payload.data });
+      }
+    }
+    void read().catch(() => {
+      if (!controller.signal.aborted) setError("Scaling progress is temporarily unavailable.");
+    });
+    return () => controller.abort();
+  }, [accountId, url, getAccessToken, refreshKey]);
+
+  async function submit() {
+    setBusy(true);
+    setError("");
+    try {
+      const token = await getAccessToken();
+      const response = await fetch(url, { method: "POST", headers: { Authorization: "Bearer " + token } });
+      const payload = await response.json();
+      if (!response.ok || !payload.success) throw new Error(payload.message || "Scaling request could not be submitted.");
+      setResult({ accountId, progress: payload.data });
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!progress && !error) return null;
+  const last = progress?.history.at(-1);
+  const pending = progress?.request?.status;
+  const atMax = progress && progress.fromAllocationUsd === progress.toAllocationUsd;
+  return (
+    <div className="space-y-2 border-t border-white/10 pt-3">
+      <h3 className="text-sm font-medium">Account scaling</h3>
+      {error && <p role="alert" className="text-xs text-rose-200">{error}</p>}
+      {progress && <>
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <Stat label="Trading allocation">{usd.format(progress.fromAllocationUsd)}</Stat>
+          {!atMax && <Stat label="Next allocation">{usd.format(progress.toAllocationUsd)}</Stat>}
+          {!atMax && <Stat label="New reward cycles settled">{Math.min(progress.qualifyingCycles.length, 2)} of 2</Stat>}
+          {!atMax && <Stat label="Gross eligible profit settled">{withdrawalUsd(progress.qualifyingCents)} / {withdrawalUsd(progress.requiredCents)}</Stat>}
+          {!atMax && <Stat label="Qualification opens">{dateLabel(progress.availableAt)}</Stat>}
+        </dl>
+        {atMax && <p className="text-xs text-zinc-400">This account has reached the $25,000 scaling limit.</p>}
+        {last?.status === "APPLIED" && <p className="text-xs text-zinc-400">Latest increase applied {dateLabel(last.appliedAt)}. Its reward limits start in cycle {last.effectiveCycle}.</p>}
+        {!pending && last?.status === "REJECTED" && <p className="text-xs text-zinc-400">The previous scaling request was declined.</p>}
+        {pending && <p role="status" className="text-sm text-amber-200">{pending === "APPROVED" ? "Approved. Close any open positions and cancel pending orders so the increase can apply." : "Scaling request awaiting Risk review."}</p>}
+        {progress.eligible && !pending && <button type="button" className="min-h-10 rounded-lg border border-white/10 px-3 text-sm disabled:opacity-40"
+          disabled={busy} onClick={submit}>Request scaling</button>}
+      </>}
+    </div>
+  );
+}
+
 function claimStatus(claim) {
   if (claim.status === "SETTLED") return "Credited";
   if (claim.reviewStatus === "OVERTURNED") return "Risk rejection overturned";
@@ -164,6 +237,7 @@ export default function InstantAccountJourney({ account, onOpenPayouts, showClai
           )}
         </>
       )}
+      {!restricted && !progress?.blocked && <InstantScaling key={accountId} accountId={accountId} refreshKey={`${reload}:${refreshKey ?? ""}`} />}
       {onOpenPayouts && <button type="button" className="min-h-10 rounded-lg border border-white/10 px-3 text-sm font-medium" onClick={onOpenPayouts}>Open Payouts</button>}
     </section>
   );

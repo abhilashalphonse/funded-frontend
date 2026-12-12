@@ -5,7 +5,7 @@ import {
 import { useAuth } from "../../AuthContext.jsx";
 import LaunchReadinessPanel from "./LaunchReadinessPanel.jsx";
 import InstantWithdrawalReview from "./InstantWithdrawalReview.jsx";
-import InstantRewardRiskReview from "./InstantRewardRiskReview.jsx";
+import InstantRewardRiskReview, { InstantScalingReview } from "./InstantRewardRiskReview.jsx";
 import AdminDataGrid from "./AdminDataGrid.jsx";
 import { pageRange } from "./adminGridModel.js";
 import { instantWithdrawalsEnabled } from "../payouts/instantWithdrawalPresentation.js";
@@ -1152,6 +1152,7 @@ export default function AdminDashboard() {
         </div>
         {limited && <p className="text-xs text-amber-200">These are full category totals. The review table shows only the latest {data?.limitPerCategory || 100} records per category.</p>}
         {page === "risk" && instantWithdrawalsEnabled && canOperate("RISK_WRITE") && <InstantRewardRiskReview adminFetch={adminFetch} />}
+        {page === "risk" && canOperate("RISK_WRITE") && <InstantScalingReview adminFetch={adminFetch} />}
         <DataTable rows={uniqueRows} onRow={openRow} columns={challengeColumns} />
       </div>
     );

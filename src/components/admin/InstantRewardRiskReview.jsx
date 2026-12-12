@@ -22,6 +22,76 @@ function stateLabel(item) {
   return item.status === "SETTLED" ? "Settled" : statusLabels[item.reviewStatus];
 }
 
+export function InstantScalingReview({ adminFetch }) {
+  const scaleEndpoint = "/risk/instant-scaling";
+  const [rows, setRows] = useState(null);
+  const [reasons, setReasons] = useState({});
+  const [refresh, setRefresh] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void adminFetch(scaleEndpoint, { signal: controller.signal }).then(current => {
+      if (!controller.signal.aborted) setRows(current);
+    }).catch(failure => {
+      if (!controller.signal.aborted && failure.status !== 404) setError(failure.message);
+    });
+    return () => controller.abort();
+  }, [adminFetch, refresh]);
+
+  async function decide(row, outcome) {
+    setBusy(true);
+    setError("");
+    try {
+      await adminFetch(scaleEndpoint + "/" + encodeURIComponent(row.accountId) + "/decision", {
+        method: "POST",
+        body: JSON.stringify({ stepId: row.stepId, outcome, reason: row.reason || reasons[row.stepId] }),
+      });
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setRefresh(value => value + 1);
+      setBusy(false);
+    }
+  }
+
+  if (!rows && !error) return null;
+  return (
+    <section className="space-y-3 rounded-xl border border-white/10 bg-[#111] p-4 text-white sm:p-5" aria-labelledby="instant-scaling-review">
+      <header className="flex items-center justify-between gap-2">
+        <h2 id="instant-scaling-review" className="text-lg font-semibold">Instant scaling review</h2>
+        <button type="button" className={button} disabled={busy} onClick={() => setRefresh(value => value + 1)}>Refresh scaling queue</button>
+      </header>
+      {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
+      {rows?.length === 0 && <p className="text-sm text-zinc-400">No scaling requests awaiting review or application.</p>}
+      {rows?.map(row => {
+        const approved = row.status === "APPROVED";
+        const reason = reasons[row.stepId] ?? "";
+        return (
+          <div className="space-y-2 border-t border-white/10 pt-3" key={row.stepId}>
+            <p className="break-all text-sm font-medium">{row.accountId}</p>
+            <p className="text-sm">{withdrawalUsd(row.fromAllocationUsd * 100)} → {withdrawalUsd(row.toAllocationUsd * 100)}</p>
+            <p className="text-xs text-zinc-400">{withdrawalUsd(row.qualifyingCents)} gross settled · {row.qualifyingCycles.length} new cycles · Requested {time(row.requestedAt)}</p>
+            {approved ? <p className="text-sm text-amber-200">Approved and awaiting Trader confirmation.</p> : (
+              <label className="block text-xs text-zinc-400">Review reason
+                <input className={field} disabled={busy} maxLength={500} value={reason}
+                  onChange={event => setReasons(current => ({ ...current, [row.stepId]: event.target.value }))} />
+              </label>
+            )}
+            <div className="flex gap-2">
+              <button type="button" className={button} disabled={busy || (!approved && !reason.trim())}
+                onClick={() => decide(row, "APPROVE")}>{approved ? "Retry application" : "Approve"}</button>
+              {!approved && <button type="button" className={button} disabled={busy || !reason.trim()}
+                onClick={() => decide(row, "REJECT")}>Decline</button>}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 export default function InstantRewardRiskReview({ adminFetch }) {
   const [claims, setClaims] = useState([]);
   const [detail, setDetail] = useState(null);
