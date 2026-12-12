@@ -24,7 +24,7 @@ async function checkoutRequest(path, token, { body, signal } = {}) {
 }
 
 function requestKey(customerId, quote) {
-  return (live ? 'acg:instant-live:' : 'acg:instant-sandbox:') + [customerId, quote.allocationUsd, quote.pricingVersion, quote.termsDigest, quote.priceUsdCents].join(':');
+  return (live ? 'acg:instant-live:' : 'acg:instant-sandbox:') + [customerId, quote.allocationUsd, quote.accountCount, quote.pricingVersion, quote.termsDigest, quote.priceUsdCents].join(':');
 }
 
 function requestIdentity(customerId, quote) {
@@ -38,7 +38,7 @@ function requestIdentity(customerId, quote) {
 
 function orderMessage(order) {
   if (order.status === 'REFUNDED') return 'Your payment was refunded.';
-  if (order.activationStatus === 'ACTIVE' && order.accountId) return 'Your Instant account is active.';
+  if (order.activationStatus === 'ACTIVE' && order.accountId) return order.accountCount > 1 ? 'Your Instant accounts are active.' : 'Your Instant account is active.';
   if (order.status === 'PAID') {
     return order.activationStatus === 'FAILED'
       ? 'Payment confirmed. Account activation requires a review.'
@@ -61,7 +61,6 @@ export default function InstantSandboxCheckout({ allocation, accountCount, onSig
   const [copied, setCopied] = useState('');
 
   useEffect(() => {
-    if (accountCount !== 1) return undefined;
     const controller = new AbortController();
     async function loadQuote() {
       const { data: { session } } = await supabase.auth.getSession();
@@ -74,7 +73,7 @@ export default function InstantSandboxCheckout({ allocation, accountCount, onSig
         checkoutRequest('/quote', session.access_token, {
           body: { allocationUsd: allocation, accountCount }, signal: controller.signal,
         }),
-        checkoutRequest('/orders?allocationUsd=' + allocation, session.access_token, { signal: controller.signal }),
+        checkoutRequest('/orders?allocationUsd=' + allocation + '&accountCount=' + accountCount, session.access_token, { signal: controller.signal }),
       ]);
       if (pending.status === 'rejected') throw pending.reason;
       if (quote.status === 'rejected' && !pending.value) throw quote.reason;
@@ -166,7 +165,6 @@ export default function InstantSandboxCheckout({ allocation, accountCount, onSig
     }
   }
 
-  if (accountCount !== 1) return <p className="mt-4 text-sm text-zinc-300">Select one account for staging checkout.</p>;
   if (view.status === 'loading') return <p className="mt-4 text-sm text-zinc-300" role="status">Loading your quote…</p>;
   if (view.status === 'error') return <p className="mt-4 text-sm text-zinc-300" role="alert">{view.message}</p>;
   if (view.status === 'signed-out') {
@@ -199,14 +197,14 @@ export default function InstantSandboxCheckout({ allocation, accountCount, onSig
             {copied && <p role="status" className="text-xs">{copied}</p>}
           </div>
         )}
-        {order.accountId && onOpenAccount && <button type="button" className="min-h-11 rounded-lg bg-white px-3 font-semibold text-black" onClick={() => {
+        {onOpenAccount && (order.accountIds?.length ? order.accountIds : [order.accountId].filter(Boolean)).map((accountId, index) => <button key={accountId} type="button" className="min-h-11 rounded-lg bg-white px-3 font-semibold text-black" onClick={() => {
           const orderKey = 'acg:instant-request:' + order.paymentId;
           const stored = window.sessionStorage.getItem(orderKey);
           if (stored) window.sessionStorage.removeItem(stored);
           else if (view.quote) window.sessionStorage.removeItem(requestKey(view.session.user.id, view.quote));
           window.sessionStorage.removeItem(orderKey);
-          onOpenAccount(order.accountId);
-        }}>Open Instant account</button>}
+          onOpenAccount(accountId);
+        }}>{order.accountCount > 1 ? `Open Instant account ${index + 1}` : 'Open Instant account'}</button>)}
         {!order.accountId && (order.canCheckProvider ? (
           <button type="button" className="min-h-11 underline underline-offset-2 disabled:opacity-50" onClick={checkProvider} disabled={sending}>
             {sending ? 'Checking NOWPayments…' : 'Check payment'}

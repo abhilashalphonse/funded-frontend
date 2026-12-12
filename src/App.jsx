@@ -12,16 +12,23 @@ import LegalPage, { getLegalPage } from "./components/ui/LegalPage.jsx";
 import RulesPage from "./components/ui/RulesPage.jsx";
 import { captureAttribution, getAnalyticsSessionId, getAttribution, trackEvent } from "./utils/analytics.js";
 
+import { INSTANT_PREVIEW_TIERS, INSTANT_PREVIEW_QUANTITIES } from "./utils/instantPreview.js";
+
 const instantSelectionKey = "acg:instantSelection";
 
 function pendingInstantAllocation() {
-  const saved = window.sessionStorage.getItem(instantSelectionKey);
-  if ([1000, 5000].includes(Number(saved))) return Number(saved);
-  if (!isAuthCallbackLocation()) return null;
-  const local = window.localStorage.getItem(instantSelectionKey);
-  if (!local) return null;
-  const [allocation, expiresAt] = local.split(":").map(Number);
-  return [1000, 5000].includes(allocation) && expiresAt > Date.now() ? allocation : null;
+  function read(value, expires) {
+    if (!value) return null;
+    const [allocation, second, third] = value.split(":").map(Number);
+    const accountCount = expires && third === undefined ? 1 : (second ?? 1);
+    const expiresAt = third ?? second;
+    if (expires && !(expiresAt > Date.now())) return null;
+    return INSTANT_PREVIEW_TIERS.some(tier => tier.allocation === allocation) && INSTANT_PREVIEW_QUANTITIES.includes(accountCount)
+      ? { allocation, accountCount }
+      : null;
+  }
+  return read(window.sessionStorage.getItem(instantSelectionKey), false)
+    ?? (isAuthCallbackLocation() ? read(window.localStorage.getItem(instantSelectionKey), true) : null);
 }
 
 function clearInstantSelection() {
@@ -434,10 +441,11 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
       onSignIn={() => setScreen("auth")}
       instantResume={instantResume}
       onInstantResume={() => setInstantResume(null)}
-      onInstantSignIn={(allocation) => {
-        setPendingInstant(allocation);
-        window.sessionStorage.setItem(instantSelectionKey, String(allocation));
-        window.localStorage.setItem(instantSelectionKey, allocation + ":" + (Date.now() + 86_400_000));
+      onInstantSignIn={(allocation, accountCount) => {
+        setPendingInstant({ allocation, accountCount });
+        const selection = allocation + ":" + accountCount;
+        window.sessionStorage.setItem(instantSelectionKey, selection);
+        window.localStorage.setItem(instantSelectionKey, selection + ":" + (Date.now() + 86_400_000));
         window.sessionStorage.setItem("acg:postAuthScreen", "instant");
         setPostAuthScreen("instant");
         setScreen("auth");

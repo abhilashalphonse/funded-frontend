@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, Wallet } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
 import InstantWithdrawalDetails from "./InstantWithdrawalDetails.jsx";
+import PayoutCertificateModal from "./PayoutCertificateModal.jsx";
 import InstantRewardClaim from "./InstantRewardClaim.jsx";
 import InstantAccountJourney from "./InstantAccountJourney.jsx";
 import { ManualPayoutFields, payoutDestinations } from "./SavedPayoutDetails.jsx";
 import SwiftQuoteResponse from "./SwiftQuoteResponse.jsx";
-import { instantLiveEnabled, instantSingleLaunchEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
+import { instantLiveEnabled, instantRewardJourneyEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
 
 const endpoint = `${import.meta.env.VITE_API_URL || ""}/api/instant`;
 const actionStyle = "min-h-10 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40";
@@ -21,7 +22,7 @@ const activityLabels = {
 };
 
 export default function InstantWithdrawals({ showWhenEmpty = false, fallback = null, account, savedDetails = [] }) {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, user } = useAuth();
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
   const [available, setAvailable] = useState(true);
@@ -34,6 +35,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
   const [useSaved, setUseSaved] = useState(false);
   const [amount, setAmount] = useState("");
   const [quote, setQuote] = useState(null);
+  const [certificate, setCertificate] = useState(null);
   const [busy, setBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const quoteHeading = useRef(null);
@@ -165,7 +167,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
             </div>
           </dl>
 
-          {instantSingleLaunchEnabled && account && (
+          {instantRewardJourneyEnabled && account && (
             <>
               <InstantAccountJourney account={account} showClaims refreshKey={refreshKey} request={request} />
               {account.enabled && account.status === "ACTIVE" && !account.customerAccessBlocked && <InstantRewardClaim key={account.accountId} accountId={account.accountId} plans={plans} intake={intake} request={request} onConfirmed={refresh} savedWallet={savedWallet} />}
@@ -257,6 +259,17 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
                         </div>
                       </details>
                     ) : item.transactionId && <p className="break-all font-mono text-[11px] text-zinc-400">{item.transactionId}</p>}
+                    {item.status === "SETTLED" && item.settledAt && (item.transactionId || item.transferReference) && (
+                      <button type="button" className={quietStyle} onClick={() => setCertificate({
+                        status: "PAID",
+                        awardedTo: String(user?.user_metadata?.full_name || user?.user_metadata?.name || '').trim(),
+                        settledAmountLabel: withdrawalSettlement(item),
+                        paidAt: item.settledAt,
+                        method: item.method ? payoutDestinations[item.method].label : "USDT · TRC20",
+                        payoutId: item.withdrawalId,
+                        certificateId: item.withdrawalId,
+                      })}>View payout certificate</button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -277,6 +290,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
           )}
         </>
       )}
+      {certificate && <PayoutCertificateModal payout={certificate} onClose={() => setCertificate(null)} />}
     </section>
   );
 }

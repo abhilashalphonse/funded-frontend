@@ -20,17 +20,20 @@ export function getInstantLaunchPriceCents(standardFeeCents) {
   return Math.round(standardFeeCents * (100 - INSTANT_PREVIEW_PROMO_PERCENT) / 100);
 }
 
-export function getInstantPreview(allocation, accountCount) {
+export function getInstantPreview(allocation, accountCount, approvedUnitPrices) {
   const tier = INSTANT_PREVIEW_TIERS.find(item => item.allocation === allocation);
   if (!tier || !INSTANT_PREVIEW_QUANTITIES.includes(accountCount)) {
     throw new RangeError("Choose a supported Instant account size and quantity.");
   }
 
-  const launchPriceCents = getInstantLaunchPriceCents(tier.standardFeeCents);
-  const quantityPrices = previewQuantityDiscounts.map(discountPercent => ({
-    discountPercent,
-    priceCents: Math.round(launchPriceCents * (100 - discountPercent) / 100),
-  }));
+  const launchPriceCents = approvedUnitPrices?.[0] ?? getInstantLaunchPriceCents(tier.standardFeeCents);
+  const quantityPrices = previewQuantityDiscounts.map((discountPercent, index) => {
+    const priceCents = approvedUnitPrices?.[index] ?? Math.round(launchPriceCents * (100 - discountPercent) / 100);
+    return {
+      discountPercent: approvedUnitPrices ? Math.max(0, Math.round(100 * (launchPriceCents - priceCents) / launchPriceCents)) : discountPercent,
+      priceCents,
+    };
+  });
   const promoTotalCents = quantityPrices.slice(0, accountCount).reduce((total, { priceCents }) => total + priceCents, 0);
   const standardTotalCents = tier.standardFeeCents * accountCount;
   const grossCycleCap = allocation * 6 / 100;

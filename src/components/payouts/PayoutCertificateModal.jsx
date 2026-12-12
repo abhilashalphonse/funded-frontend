@@ -97,7 +97,7 @@ export default function PayoutCertificateModal({ payout, onClose }) {
               <div className="h-7 w-px bg-white/[0.12]" />
               <div>
                 <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#777]">ACG Funded</div>
-                <div className="mt-0.5 text-[9px] text-[#4f4f4f]">Verified payout record</div>
+                <div className="mt-0.5 text-[9px] text-[#737373]">{payout.certificateId ? "ACG Instant · Verified payout" : "Verified payout record"}</div>
               </div>
             </div>
             <span className="rounded-full border border-emerald-400/20 bg-emerald-400/[0.05] px-3 py-1 text-[8px] font-semibold uppercase tracking-[0.15em] text-emerald-300">
@@ -115,23 +115,24 @@ export default function PayoutCertificateModal({ payout, onClose }) {
             <div className="mt-12 sm:mt-16">
               <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-[#555]">Payout amount</span>
               <strong className="mt-2 block font-mono text-[clamp(2.5rem,9vw,5.6rem)] font-semibold leading-none tracking-[-0.065em] text-white">
-                {usd(payout.requestedAmountUsd)}
+                {payout.settledAmountLabel ?? usd(payout.requestedAmountUsd)}
               </strong>
             </div>
           </div>
 
           <div className="relative mt-12 grid gap-3 border-t border-white/[0.08] pt-6 sm:grid-cols-2 lg:grid-cols-4">
-            <CertificateField label="Account" value={payout.accountId || "—"} />
+            {payout.awardedTo && <CertificateField label="Awarded to" value={payout.awardedTo} />}
+            {!payout.certificateId && <CertificateField label="Account" value={payout.accountId || "—"} />}
             <CertificateField label="Paid on" value={paidDate(payout.paidAt)} />
             <CertificateField label="Method" value={payout.method || "—"} />
-            <CertificateField label="Payout ID" value={payout.payoutId || "—"} mono />
+            <CertificateField label={payout.certificateId ? "Certificate ID" : "Payout ID"} value={payout.certificateId ?? payout.payoutId ?? "—"} mono />
           </div>
 
           <div className="relative mt-8 flex flex-col gap-3 border-t border-white/[0.06] pt-5 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0">
+            {!payout.certificateId && <div className="min-w-0">
               <span className="block text-[8px] font-semibold uppercase tracking-[0.14em] text-[#444]">Settlement reference</span>
               <span className="mt-1.5 block max-w-xl truncate font-mono text-[9px] text-[#777]">{reference || "—"}</span>
-            </div>
+            </div>}
             <div className="shrink-0 text-left sm:text-right">
               <span className="block text-[8px] uppercase tracking-[0.14em] text-[#444]">Recorded by</span>
               <span className="mt-1 block text-[10px] font-semibold text-[#888]">ACG Funded</span>

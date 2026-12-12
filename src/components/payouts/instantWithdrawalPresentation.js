@@ -1,6 +1,6 @@
 export const instantLiveEnabled = import.meta.env?.VITE_INSTANT_LIVE_ENABLED === "true";
 export const instantWithdrawalsEnabled = instantLiveEnabled || import.meta.env?.VITE_INSTANT_STAGING_WITHDRAWALS === "true";
-export const instantSingleLaunchEnabled = instantLiveEnabled || import.meta.env?.VITE_INSTANT_STAGING_SINGLE_LAUNCH === "true";
+export const instantRewardJourneyEnabled = instantLiveEnabled || import.meta.env?.VITE_INSTANT_STAGING_SINGLE_LAUNCH === "true" || import.meta.env?.VITE_INSTANT_STAGING_FULL_V5 === "true";
 
 const whole = new Intl.NumberFormat("en-US");
 
