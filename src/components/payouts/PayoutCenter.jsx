@@ -604,7 +604,7 @@ function PayoutHistory({ items, onCertificate }) {
   );
 }
 
-export default function PayoutCenter({ account }) {
+export default function PayoutCenter({ account, savedDetails }) {
   const { overview, history, loading, error, retry } = usePayoutData(account);
   const [requestOpen, setRequestOpen] = useState(false);
   const [certificate, setCertificate] = useState(null);
@@ -814,6 +814,7 @@ export default function PayoutCenter({ account }) {
           accountId={account.accountId}
           overview={overview}
           methods={overview.methods || []}
+          savedDetails={savedDetails}
           onClose={() => setRequestOpen(false)}
           onCreated={() => retry()}
         />

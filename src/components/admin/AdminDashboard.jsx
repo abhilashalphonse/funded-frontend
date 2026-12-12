@@ -2098,12 +2098,14 @@ export default function AdminDashboard() {
                   {payout?.method === "UPI" && <>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Beneficiary</p><p className="mt-1 text-xs text-zinc-200">{destination?.beneficiaryName || "—"}</p></div>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">UPI ID</p><p className="mt-1 break-all font-mono text-xs text-zinc-200">{destination?.upiId || "—"}</p></div>
+                    {destination?.phoneNumber && <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Phone number</p><p className="mt-1 text-xs text-zinc-200">{destination.phoneNumber}</p></div>}
                   </>}
                   {payout?.method === "BANK" && <>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Beneficiary</p><p className="mt-1 text-xs text-zinc-200">{destination?.beneficiaryName || "—"}</p></div>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Bank</p><p className="mt-1 text-xs text-zinc-200">{destination?.bankName || "—"}</p></div>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Account number</p><p className="mt-1 break-all font-mono text-xs text-zinc-200">{destination?.accountNumber || "—"}</p></div>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">IFSC</p><p className="mt-1 font-mono text-xs text-zinc-200">{destination?.ifsc || "—"}</p></div>
+                    {destination?.branch && <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Branch</p><p className="mt-1 text-xs text-zinc-200">{destination.branch}</p></div>}
                   </>}
                   {payout?.method === "USDT" && <>
                     <div><p className="text-[10px] uppercase tracking-wider text-zinc-600">Network</p><p className="mt-1 text-xs text-zinc-200">{destination?.network || payout?.network || "—"}</p></div>

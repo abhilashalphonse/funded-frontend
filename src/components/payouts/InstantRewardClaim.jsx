@@ -32,11 +32,12 @@ export function RewardBreakdown({ projection, creditCents }) {
   );
 }
 
-export default function InstantRewardClaim({ accountId, plans, intake, request, onConfirmed }) {
+export default function InstantRewardClaim({ accountId, plans, intake, request, onConfirmed, savedWallet }) {
   const [amount, setAmount] = useState("");
   const [draft, setDraft] = useState(null);
   const [planId, setPlanId] = useState("");
   const [walletAddress, setWalletAddress] = useState("");
+  const [useSaved, setUseSaved] = useState(false);
   const [payoutQuote, setPayoutQuote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,6 +46,9 @@ export default function InstantRewardClaim({ accountId, plans, intake, request, 
   const grossCents = withdrawalCents(amount);
   const matchingPlans = plans.filter(plan => plan.amountCents === draft?.walletCreditCents);
   const selectedPlan = matchingPlans.find(plan => plan.planId === planId) || matchingPlans[0];
+  const destination = useSaved && savedWallet
+    ? { accountId, savedDestinationVersion: savedWallet.version, network: "TRC20" }
+    : { walletAddress: walletAddress.trim(), network: "TRC20" };
 
   async function reviewReward() {
     setBusy(true);
@@ -65,7 +69,7 @@ export default function InstantRewardClaim({ accountId, plans, intake, request, 
     setError("");
     try {
       setPayoutQuote(await request("/withdrawals/quote", intake
-        ? { walletAddress: walletAddress.trim(), amountCents: draft.walletCreditCents }
+        ? { ...destination, amountCents: draft.walletCreditCents }
         : { planId: selectedPlan.planId }));
     } catch (failure) {
       setError(failure.message);
@@ -121,11 +125,13 @@ export default function InstantRewardClaim({ accountId, plans, intake, request, 
           <RewardBreakdown projection={draft.projection} creditCents={draft.walletCreditCents} />
           {draft.requiresWithdrawalQuote && !payoutQuote && (intake ? (
             <div className="flex flex-wrap items-end gap-3">
-              <label className="min-w-0 flex-1 text-xs text-zinc-400">
+              {!(useSaved && savedWallet) && <label className="min-w-0 flex-1 text-xs text-zinc-400">
                 USDT beneficiary wallet · {withdrawalNetwork(intake.chainId)} TRC20
                 <input value={walletAddress} onChange={event => setWalletAddress(event.target.value)} className={field + " font-mono"} spellCheck={false} autoComplete="off" maxLength={70} disabled={busy} />
-              </label>
-              <button type="button" className={button} disabled={busy || !walletAddress.trim()} onClick={reviewPayout}>Review USDT quote</button>
+              </label>}
+              {savedWallet && <label className="flex gap-2 text-xs text-zinc-300"><input type="checkbox" checked={useSaved}
+                onChange={event => setUseSaved(event.target.checked)} disabled={busy} /> Use saved wallet · {savedWallet.destination}</label>}
+              <button type="button" className={button} disabled={busy || !(destination.walletAddress || destination.savedDestinationVersion)} onClick={reviewPayout}>Review USDT quote</button>
             </div>
           ) : selectedPlan ? (
             <div className="flex flex-wrap items-end gap-3">

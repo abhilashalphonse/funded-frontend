@@ -18,7 +18,7 @@ const activityLabels = {
   WITHDRAWAL_RELEASED: "Withdrawal returned to available balance",
 };
 
-export default function InstantWithdrawals({ showWhenEmpty = false, fallback = null, account }) {
+export default function InstantWithdrawals({ showWhenEmpty = false, fallback = null, account, savedDetails = [] }) {
   const { getAccessToken } = useAuth();
   const [overview, setOverview] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -27,6 +27,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
   const [notice, setNotice] = useState("");
   const [requestedPlanId, setRequestedPlanId] = useState("");
   const [walletAddress, setWalletAddress] = useState("");
+  const [useSaved, setUseSaved] = useState(false);
   const [amount, setAmount] = useState("");
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -70,11 +71,16 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
 
   const plans = overview?.plans ?? [];
   const intake = overview?.intake;
+  const savedWallet = account && savedDetails.find(record => record.method === "USDT");
+  const destination = useSaved && savedWallet
+    ? { accountId: account.accountId, savedDestinationVersion: savedWallet.version, network: "TRC20" }
+    : { walletAddress: walletAddress.trim(), network: "TRC20" };
   const selected = plans.find(plan => plan.planId === requestedPlanId) || plans[0];
   const amountCents = withdrawalCents(amount);
   const requestedCents = intake ? amountCents : selected?.amountCents;
   const canWithdraw = requestedCents && BigInt(overview.availableCents) >= BigInt(requestedCents)
-    && (!intake || (walletAddress.trim() && BigInt(amountCents) >= BigInt(intake.minCents) && BigInt(amountCents) <= BigInt(intake.maxCents)));
+    && (!intake || ((destination.walletAddress || destination.savedDestinationVersion)
+      && BigInt(amountCents) >= BigInt(intake.minCents) && BigInt(amountCents) <= BigInt(intake.maxCents)));
 
   function refresh() {
     setError("");
@@ -89,7 +95,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
     setNotice("");
     try {
       setQuote(await request("/withdrawals/quote", intake
-        ? { walletAddress: walletAddress.trim(), amountCents }
+        ? { ...destination, amountCents }
         : { planId: selected.planId }));
     } catch (failure) {
       setError(failure.message);
@@ -153,7 +159,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
           {instantSingleLaunchEnabled && account && (
             <>
               <InstantAccountJourney account={account} showClaims refreshKey={refreshKey} request={request} />
-              {account.enabled && account.status === "ACTIVE" && !account.customerAccessBlocked && <InstantRewardClaim key={account.accountId} accountId={account.accountId} plans={plans} intake={intake} request={request} onConfirmed={refresh} />}
+              {account.enabled && account.status === "ACTIVE" && !account.customerAccessBlocked && <InstantRewardClaim key={account.accountId} accountId={account.accountId} plans={plans} intake={intake} request={request} onConfirmed={refresh} savedWallet={savedWallet} />}
             </>
           )}
           {quote ? (
@@ -174,11 +180,13 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
                   Withdrawal amount (USD)
                   <input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" className={fieldStyle} disabled={busy} />
                 </label>
-                <label className="min-w-0 text-xs text-zinc-400">
+                {!(useSaved && savedWallet) && <label className="min-w-0 text-xs text-zinc-400">
                   Recipient TRON wallet
                   <input value={walletAddress} onChange={event => setWalletAddress(event.target.value)} spellCheck={false} autoComplete="off" maxLength={70} className={fieldStyle + " font-mono"} disabled={busy} />
-                </label>
+                </label>}
               </div>
+              {savedWallet && <label className="flex gap-2 text-xs text-zinc-300"><input type="checkbox" checked={useSaved}
+                onChange={event => setUseSaved(event.target.checked)} disabled={busy} /> Use saved wallet · {savedWallet.destination}</label>}
               <button type="submit" className={actionStyle} disabled={busy || loading || !canWithdraw}>Review withdrawal</button>
               {amountCents !== "0" && BigInt(amountCents) > BigInt(overview.availableCents) && <p className="text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
             </form>

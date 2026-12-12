@@ -14,6 +14,7 @@ import { getAnalyticsSessionId, trackEvent } from "../../utils/analytics.js";
 import { accountTimelineLabel } from "../../utils/accountTimeline.js";
 import Academy from "../academy/Academy.jsx";
 import CalendarWorkspace from "../calendar/CalendarWorkspace.jsx";
+import SavedPayoutDetails, { manualPayoutDetailsEnabled, useSavedPayoutDetails } from "../payouts/SavedPayoutDetails.jsx";
 import PayoutCenter from "../payouts/PayoutCenter.jsx";
 import InstantWithdrawals from "../payouts/InstantWithdrawals.jsx";
 import InstantAccountJourney from "../payouts/InstantAccountJourney.jsx";
@@ -946,13 +947,16 @@ const TradersSection = () => {
   );
 };
 const BillingSection = ({ activeChallenge }) => {
-  if (!instantWithdrawalsEnabled) return <PayoutCenter account={activeChallenge} />;
-  if (!activeChallenge) return <InstantWithdrawals fallback={<PayoutCenter account={null} />} />;
   const instantAccount = activeChallenge?.accountMode === "INSTANT";
+  const masterAccount = !instantAccount && activeChallenge?.accountMode !== "DEMO" && activeChallenge?.status === "FUNDED";
+  const canSave = manualPayoutDetailsEnabled && (instantAccount || masterAccount);
+  const details = useSavedPayoutDetails(activeChallenge?.accountId, canSave);
+  if (!activeChallenge) return instantWithdrawalsEnabled ? <InstantWithdrawals fallback={<PayoutCenter account={null} />} /> : <PayoutCenter account={null} />;
   return (
     <div className="space-y-5">
-      <InstantWithdrawals showWhenEmpty={instantAccount} account={instantAccount ? activeChallenge : null} />
-      {!instantAccount && <PayoutCenter account={activeChallenge} />}
+      {instantWithdrawalsEnabled && <InstantWithdrawals showWhenEmpty={instantAccount} account={instantAccount ? activeChallenge : null} savedDetails={details.records} />}
+      {(!instantAccount || !instantWithdrawalsEnabled) && <PayoutCenter account={activeChallenge} savedDetails={details.records} />}
+      {canSave && <SavedPayoutDetails details={details} />}
     </div>
   );
 };
@@ -1450,7 +1454,7 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
       case 'academy':
         return <Academy initialLessonId={academyInitialLesson} onLessonOpened={setAcademyInitialLesson} />;
       case 'billing':
-        return <BillingSection {...propsPayload} />;
+        return <BillingSection key={activeChallenge?.accountId || "no-account"} {...propsPayload} />;
       case 'leaderboard':
         return <LeaderboardSection />;
       case 'profile':

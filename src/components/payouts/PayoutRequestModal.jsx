@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
+import { manualPayoutDetailsEnabled } from "./SavedPayoutDetails.jsx";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
 
@@ -142,11 +143,12 @@ function quoteExplanation(quote) {
   return "This is the trader payout amount. ACG covers payout-provider fees, so provider fees are not deducted from the amount shown here.";
 }
 
-export default function PayoutRequestModal({ accountId, overview, methods = [], onClose, onCreated }) {
+export default function PayoutRequestModal({ accountId, overview, methods = [], savedDetails = [], onClose, onCreated }) {
   const { getAccessToken } = useAuth();
   const availableUsd = number(overview?.ledger?.availableUsd);
   const [step, setStep] = useState("details");
   const [method, setMethod] = useState("");
+  const [useSaved, setUseSaved] = useState(false);
   const [amount, setAmount] = useState(() => availableUsd ? availableUsd.toFixed(2) : "");
   const [destination, setDestination] = useState({
     beneficiaryName: "",
@@ -156,6 +158,8 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
     ifsc: "",
     network: "",
     walletAddress: "",
+    phoneNumber: "",
+    branch: "",
   });
   const [quote, setQuote] = useState(null);
   const [loadingQuote, setLoadingQuote] = useState(false);
@@ -180,7 +184,11 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
 
   const amountNumber = number(amount);
   const amountValid = amountNumber > 0 && amountNumber <= availableUsd;
-  const detailsReady = Boolean(method && amountValid && destinationReady(method, destination));
+  const saved = manualPayoutDetailsEnabled ? savedDetails.find(record => record.method === method) : null;
+  const selectedPreset = useSaved ? saved : null;
+  const required = !manualPayoutDetailsEnabled || (method === "UPI" ? destination.phoneNumber.trim()
+    : method === "BANK" ? destination.bankName.trim() && destination.branch.trim() : true);
+  const detailsReady = Boolean(method && amountValid && (selectedPreset || (required && destinationReady(method, destination))));
 
   const selectedMethod = useMemo(
     () => methods.find(item => item.id === method) || null,
@@ -196,6 +204,7 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
 
   const chooseMethod = value => {
     setMethod(value);
+    setUseSaved(false);
     setQuote(null);
     setDestinationConfirmed(false);
     setError("");
@@ -258,7 +267,7 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
             method,
             amountUsd: amountNumber,
             quoteId: quote.quoteId,
-            destination,
+            ...(selectedPreset ? { savedDestinationVersion: selectedPreset.version } : { destination }),
           }),
         },
       );
@@ -372,19 +381,27 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
                     <p className="mt-1 text-[8px] leading-4 text-[#555]">These details are encrypted before they are stored.</p>
                   </div>
 
-                  {method === "UPI" && (
+                  {saved && <label className="mb-4 flex gap-2 text-xs text-zinc-300">
+                    <input type="checkbox" checked={useSaved} onChange={event => {
+                      setUseSaved(event.target.checked); setQuote(null); setDestinationConfirmed(false);
+                    }} />
+                    Use saved {saved.label} · {saved.destination}
+                  </label>}
+                  {!selectedPreset && method === "UPI" && (
                     <div className="grid gap-3">
                       <TextField label="Account holder name" value={destination.beneficiaryName} onChange={value => updateDestination("beneficiaryName", value)} placeholder="Name on payout account" />
                       <TextField label="UPI ID" value={destination.upiId} onChange={value => updateDestination("upiId", value)} placeholder="name@upi" autoComplete="off" />
+                      {manualPayoutDetailsEnabled && <TextField label="Phone number" value={destination.phoneNumber} onChange={value => updateDestination("phoneNumber", value)} inputMode="tel" />}
                     </div>
                   )}
 
-                  {method === "BANK" && (
+                  {!selectedPreset && method === "BANK" && (
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="sm:col-span-2">
                         <TextField label="Beneficiary name" value={destination.beneficiaryName} onChange={value => updateDestination("beneficiaryName", value)} placeholder="Name on bank account" />
                       </div>
-                      <TextField label="Bank name · optional" value={destination.bankName} onChange={value => updateDestination("bankName", value)} placeholder="Bank name" />
+                      <TextField label={manualPayoutDetailsEnabled ? "Bank name" : "Bank name · optional"} value={destination.bankName} onChange={value => updateDestination("bankName", value)} placeholder="Bank name" />
+                      {manualPayoutDetailsEnabled && <TextField label="Branch" value={destination.branch} onChange={value => updateDestination("branch", value)} />}
                       <TextField label="IFSC" value={destination.ifsc} onChange={value => updateDestination("ifsc", value.toUpperCase())} placeholder="HDFC0001234" autoComplete="off" />
                       <div className="sm:col-span-2">
                         <TextField label="Account number" value={destination.accountNumber} onChange={value => updateDestination("accountNumber", value)} placeholder="Bank account number" inputMode="numeric" autoComplete="off" />
@@ -392,7 +409,7 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
                     </div>
                   )}
 
-                  {method === "USDT" && (
+                  {!selectedPreset && method === "USDT" && (
                     <div className="grid gap-3">
                       <label className="block">
                         <span className="mb-1.5 block text-[9px] font-medium text-[#777]">Network</span>
@@ -441,7 +458,7 @@ export default function PayoutRequestModal({ accountId, overview, methods = [], 
               <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-black/25">
                 <ConfirmRow label="Requested payout" value={usd(quote.requestedAmountUsd)} emphasized />
                 <ConfirmRow label="Method" value={selectedMethod?.label || method} />
-                <ConfirmRow label="Destination" value={destinationSummary(method, destination)} />
+                <ConfirmRow label="Destination" value={selectedPreset ? `${selectedPreset.label} · ${selectedPreset.destination}` : destinationSummary(method, destination)} />
                 {quote.settlementAmount != null && (
                   <ConfirmRow
                     label="Trader receives"
