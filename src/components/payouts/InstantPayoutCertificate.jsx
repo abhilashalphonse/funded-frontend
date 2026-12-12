@@ -40,8 +40,8 @@ export default function InstantPayoutCertificate({ payout }) {
       <span className="instant-certificate-awarded">Awarded to</span>
       <div className="instant-certificate-name">{name}</div>
       <p className="instant-certificate-tagline">Performance deserves reward.</p>
-      <strong className="instant-certificate-amount" style={{ fontSize: Math.min(8.1, 118 / payout.settledAmountLabel.length) + "cqw" }}>
-        {payout.settledAmountLabel}
+      <strong className="instant-certificate-amount" style={{ fontSize: Math.min(8.1, 118 / payout.usdAmountLabel.length) + "cqw" }}>
+        {payout.usdAmountLabel}
       </strong>
       <div className="instant-certificate-meta">
         <time dateTime={date.toISOString()}>{certificateDate.format(date)}</time>

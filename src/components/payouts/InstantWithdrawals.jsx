@@ -7,7 +7,7 @@ import InstantRewardClaim from "./InstantRewardClaim.jsx";
 import InstantAccountJourney from "./InstantAccountJourney.jsx";
 import { ManualPayoutFields, payoutDestinations } from "./SavedPayoutDetails.jsx";
 import SwiftQuoteResponse from "./SwiftQuoteResponse.jsx";
-import { instantCertificateSessionKey, isInstantCertificateId, instantLiveEnabled, instantRewardJourneyEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
+import { instantCertificateAmountUsd, instantCertificateSessionKey, isInstantCertificateId, instantLiveEnabled, instantRewardJourneyEnabled, withdrawalCents, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd, withdrawalUsdt } from "./instantWithdrawalPresentation.js";
 
 const endpoint = `${import.meta.env.VITE_API_URL || ""}/api/instant`;
 const actionStyle = "min-h-10 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-black hover:bg-zinc-200 disabled:cursor-not-allowed disabled:opacity-40";
@@ -22,7 +22,7 @@ function certificateFromReceipt(withdrawal, awardedTo) {
   return {
     status: "PAID",
     awardedTo,
-    settledAmountLabel: withdrawalSettlement(withdrawal),
+    usdAmountLabel: instantCertificateAmountUsd(withdrawal),
     paidAt: withdrawal.settledAt,
     method: withdrawal.method ? payoutDestinations[withdrawal.method].label : "USDT · TRC20",
     certificateId: withdrawal.withdrawalId,

@@ -26,6 +26,15 @@ export function withdrawalUsd(cents) {
   return `$${whole.format(amount / 100n)}.${(amount % 100n).toString().padStart(2, "0")}`;
 }
 
+export function instantCertificateAmountUsd({ settlementCurrency, settlementCents, amountCents, feeCents }) {
+  // SWIFT records the beneficiary's net USD. The other rails quote a
+  // net USD value before converting it to the delivery currency.
+  const netCents = settlementCurrency === "USD" && settlementCents != null
+    ? settlementCents
+    : BigInt(amountCents) - BigInt(feeCents);
+  return withdrawalUsd(netCents);
+}
+
 export function withdrawalSettlement(details) {
   if (!details.method) return withdrawalUsdt(details.netUsdtUnits);
   if (details.settlementCents == null) return "USD quote pending";
