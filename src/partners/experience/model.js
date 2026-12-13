@@ -1,7 +1,7 @@
 export const programmes = [
-  { id: "INSTITUTIONAL", name: "Institutional Partners", audience: "Trading academies and education providers", description: "Give students an approved complimentary $5,000 2-Step Flagship Challenge. Distribute institution-branded promotions and track student progression in the Partner Portal.", benefit: "Complimentary $5,000 2-Step student benefit", field: "studentCount", fieldLabel: "Number of students", action: "Apply as an institution" },
-  { id: "AFFILIATE", name: "Affiliate Partners", audience: "Creators, publishers and communities", description: "Apply to introduce your audience to ACG Funded through eligible referrals. Affiliate operations open in a later release.", benefit: "Eligible customer referrals", field: "promotionChannels", fieldLabel: "Promotion channels", action: "Register affiliate interest" },
-  { id: "IB", name: "IB Partners", audience: "Introducing brokers and broker networks", description: "Register your interest in referring eligible customers to ACG Funded. IB operations open in a later release.", benefit: "Eligible customer referrals", field: "brokerageDetails", fieldLabel: "Brokerage and network details", action: "Register IB interest" },
+  { id: "INSTITUTIONAL", name: "Institutional Partners", field: "studentCount", fieldLabel: "Number of students" },
+  { id: "AFFILIATE", name: "Affiliate Partners", field: "promotionChannels", fieldLabel: "Promotion channels" },
+  { id: "IB", name: "IB Partners", field: "brokerageDetails", fieldLabel: "Brokerage and network details" },
 ];
 
 export const roles = ["OWNER", "CAMPAIGN_DISTRIBUTOR", "FINANCE_VIEWER"];

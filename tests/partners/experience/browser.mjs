@@ -14,6 +14,7 @@ process.env.VITE_SUPABASE_URL = base;
 process.env.VITE_SUPABASE_ANON_KEY = "local-contract-fixture-key";
 process.env.VITE_API_URL = base;
 const outputs = process.env.PARTNERS_EVIDENCE_DIR;
+const publicOnly = process.env.PARTNERS_BROWSER_SCOPE === "public";
 if (outputs) await mkdir(outputs, { recursive: true });
 
 const server = await createServer({
@@ -22,7 +23,7 @@ const server = await createServer({
     name: "partners-contract-fixture",
     configureServer(vite) {
       vite.middlewares.use((req, _res, next) => {
-        if (/^\/(?:partners(?:\/[^?]*)?|fixture-payment|admin)(?:\?|$)/.test(req.url)) {
+        if (/^\/(?:partners\/[^?]+|fixture-payment|admin)(?:\?|$)/.test(req.url)) {
           req.url = "/tests/partners/experience/fixture.html" + (req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "");
         }
         next();
@@ -50,8 +51,8 @@ function session(aal) {
     refresh_token: "fixture-refresh", expires_at: expiry, expires_in: 3600, token_type: "bearer", user };
 }
 
-async function setup(browser, { mobile = false, aal, locked = false, enroll = false, readOnly = false, programsOff = false, expired = false } = {}) {
-  const context = await browser.newContext({ viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1024 }, acceptDownloads: true });
+async function setup(browser, { mobile = false, aal, locked = false, enroll = false, readOnly = false, programsOff = false, expired = false, allProgrammes = false, viewport } = {}) {
+  const context = await browser.newContext({ viewport: viewport ?? (mobile ? { width: 390, height: 844 } : { width: 1440, height: 1024 }), isMobile: mobile, hasTouch: mobile, acceptDownloads: true });
   const errors = [];
   const tracked = [];
   let statusReads = 0;
@@ -80,13 +81,17 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     } } });
     if (path === "/auth/v1/factors/fixture-factor/challenge") return route.fulfill({ json: { id: "fixture-challenge", type: "totp", expires_at: 4100000000 } });
     if (path === "/auth/v1/factors/fixture-factor/verify") return route.fulfill({ json: session("aal2") });
+    if (path === "/api/partners/release") return data({
+      publicPage: true, applications: true, admin: true, portal: true, activation: true, students: true,
+      promotions: false, commerce: false, settlements: false, certificates: true,
+    });
     if (path === "/api/partners/programmes") return programsOff
       ? error("PARTNERS_UNAVAILABLE", "This partner feature is unavailable.")
-      : data({ programmes: ["INSTITUTIONAL", "AFFILIATE", "IB"].map(category => ({ category, applicationsEnabled: category !== "IB" })), referralCommissionBps: 3000 });
+      : data({ programmes: ["INSTITUTIONAL", "AFFILIATE", "IB"].map(category => ({ category, applicationsEnabled: allProgrammes || category !== "IB" })), referralCommissionBps: 3000 });
     if (path === "/api/partners/applications" && post) return data({ received: true }, 202);
-    if (path === "/api/partners/invitations/" + partnerToken) return data({ ...brand, expiresAt: future,
+    if (path === "/api/partners/invitations/credential" && headers["x-partners-credential"] === partnerToken) return data({ ...brand, expiresAt: future,
       agreement: { version: 1, documentReference: "/test-terms.pdf", documentSha256: digest } });
-    if (path === "/api/partners/invitations/" + partnerToken + "/accept") {
+    if (path === "/api/partners/invitations/credential/accept" && headers["x-partners-credential"] === partnerToken) {
       assert.equal(body.documentSha256, digest);
       if (!verified) return error("MFA_REQUIRED", "Complete two-factor authentication.", 403);
       return data({ partnerId, status: "ACTIVE", role: "OWNER" });
@@ -96,6 +101,9 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
       return data({ memberships: [{ ...brand, slug: "example-trading-academy", role: readOnly ? "FINANCE_VIEWER" : "OWNER",
         permissions: readOnly ? ["FINANCE_READ"] : ["CLAIM_READ", "CLAIM_MANAGE", "CAMPAIGN_READ", "FINANCE_READ", "ANALYTICS_READ", "WITHDRAWAL_REQUEST"] }] });
     }
+    if (path === "/api/admin/partners/" + partnerId) return data({ ...brand, category: "INSTITUTIONAL", status: "PENDING" });
+    if (path === "/api/admin/partners/" + partnerId + "/student-allocations" && post)
+      return data({ allocationId, status: "ACTIVE" }, 201);
     if (path.endsWith("/student-allocations")) return data(paged([{ allocationId, status: "ACTIVE", expiresAt: future, quantity: 20, distribution: ["EMAIL", "LINK"], available: 9, reserved: 3, consumed: 8 }]));
     if (path.endsWith("/student-invitations/export")) return route.fulfill({ contentType: "text/csv", body: "invitationId,claimUrl\r\nexample,http://localhost/claim\r\n" });
     if (path.endsWith("/student-invitations")) return post
@@ -108,12 +116,12 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     if (path.endsWith("/commissions")) return data({ ...paged([{ entryId: "fixture-ledger", amountMinor: "1234", currency: "USD", clearanceState: "PENDING" }]), balances: { currency: "USD", scale: 2, pendingMinor: "1234", clearedMinor: "0", paidMinor: "0", availableMinor: "0" } });
     if (path.endsWith("/settlements")) return data(paged([]));
     if (path.endsWith("/financial-statement")) return route.fulfill({ contentType: "text/csv", body: "record_id\nfixture-ledger\n" });
-    if (path === "/api/partners/claims/" + studentToken) return data({
+    if (path === "/api/partners/claims/credential" && headers["x-partners-credential"] === studentToken) return data({
       ...brand, expiresAt: future, offerRevision: digest,
       offer: { step: "2step", accountSize: 5000, leverage: 100, rules: { phase1ProfitTarget: 8, phase2ProfitTarget: 5, dailyLoss: 5, maxLoss: 10, minTradingDays: 4 },
         commercial: { profitSplit: 80, payoutFrequency: "Biweekly", newsTrading: true, weekendHolding: false } },
     });
-    if (path === "/api/partners/claims/" + studentToken + "/redeem") {
+    if (path === "/api/partners/claims/credential/redeem" && headers["x-partners-credential"] === studentToken) {
       assert.equal(body.offerRevision, digest);
       assert.match(headers["idempotency-key"], /^[a-f0-9-]{36}$/);
       return data({ redemptionId: "fixture-redemption", state: "PROVISIONING" }, 202);
@@ -151,6 +159,7 @@ async function useCase(browser, settings, run) {
   try {
     await run(env);
     assert.deepEqual(env.errors, []);
+
   } finally { await env.context.close(); }
 }
 
@@ -159,35 +168,116 @@ try {
     const browser = await browserType.launch({ headless: true });
     const mobile = engine === "webkit";
     try {
-      console.log(engine + " — public catalogue, forms and disabled state");
-      await useCase(browser, { mobile }, async ({ page, tracked }) => {
+      console.log(engine + " — public privacy, policy and responsive layout");
+      for (const [device, viewport] of [
+        ["desktop", { width: 1440, height: 1024 }],
+        ["tablet", { width: 834, height: 1112 }],
+        ["mobile", { width: 390, height: 844 }],
+        ["compact", { width: 320, height: 700 }],
+      ]) {
+        await useCase(browser, { mobile: ["mobile", "compact"].includes(device), viewport, allProgrammes: true }, async ({ page, tracked }) => {
+          await page.goto(base + "/partners");
+          await page.getByRole("link", { name: "Explore partnerships" }).click();
+          await page.waitForURL(/#programmes$/);
+          assert.equal(await page.locator(".pl-programmes article").count(), 3);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+          assert.ok(await page.evaluate(() => document.querySelector(".pl-hero-art").complete && document.querySelector(".pl-hero-art").naturalWidth > 0));
+          assert.match(await page.title(), /ACG Partners/);
+          assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://acgfunded.com/partners");
+
+          const publicContent = await page.locator("body").innerText() + await page.locator('meta[name="description"]').getAttribute("content");
+          assert.doesNotMatch(publicContent, /complimentary|free (?:account|challenge)|(?:\$|USD\s*)5[,.]?000|one free account|allocation quantit|confidential commercial agreement/i);
+          assert.match(publicContent, /referral purchases and earnings are currently paused/i);
+          assert.ok(tracked.filter(({ path }) => path.startsWith("/api/partners/")).every(({ path }) => ["/api/partners/release", "/api/partners/programmes"].includes(path)));
+          if (device === "mobile" || device === "compact") {
+            await page.getByLabel("On this page").click();
+            await page.getByRole("navigation", { name: "Partners navigation" }).getByRole("link", { name: "Referral policy" }).click();
+            await page.waitForURL(/#referral-policy$/);
+            assert.equal(await page.locator(".pl-mobile-nav").getAttribute("open"), null);
+          }
+          await page.getByText("Illustrative commission", { exact: true }).waitFor();
+          await page.evaluate(() => window.scrollTo(0, 0));
+          if (device !== "compact") await screenshot(page, "partners-" + device + "-" + engine + ".png");
+
+          const revenue = page.getByLabel("Eligible purchase revenue (USD)");
+          await revenue.fill("1.99");
+          await page.getByText("0.60 USD", { exact: true }).waitFor();
+          await revenue.fill("3.123");
+          await page.getByText("Enter a USD amount with up to two decimal places.").waitFor();
+          await revenue.fill("1000.00");
+          await page.getByText("300.00 USD", { exact: true }).waitFor();
+          const policy = page.locator("#referral-policy");
+          assert.equal(await policy.getByText("Referral purchases and earnings are currently paused.", { exact: true }).count(), 1);
+          await page.getByRole("link", { name: "Partner Sign In" }).first().click();
+          await page.waitForURL(/\/partners\/portal$/);
+          await page.getByRole("heading", { name: "Log in to ACG" }).waitFor();
+        });
+      }
+
+      console.log(engine + " — category-specific application submissions and closed intake");
+      await useCase(browser, { mobile, allProgrammes: true }, async ({ page, tracked }) => {
         await page.goto(base + "/partners");
-        await page.getByRole("heading", { name: "Find your programme." }).waitFor();
-        assert.equal(await page.locator(".px-programmes article").count(), 3);
-        assert.equal(await page.getByRole("link", { name: "Register IB interest" }).count(), 0);
-        await page.getByLabel("Eligible referral revenue (USD)").fill("1000.00");
-        await page.getByText("300.00 USD", { exact: true }).waitFor();
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        await screenshot(page, "partners-" + engine + ".png");
-        await page.getByRole("link", { name: "Apply as an institution" }).click();
-        await page.getByLabel("Full name").fill("Test Applicant");
-        await page.getByLabel("Work email").fill("applicant@example.test");
-        await page.getByLabel("Organisation name").fill("Example Trading Academy");
-        await page.getByLabel("Country code (two letters)").fill("PT");
-        await page.getByLabel("Number of students").fill("20");
-        await page.getByLabel("Tell us about your organisation").fill("Institutional fixture submission.");
-        await page.getByRole("button", { name: "Submit application" }).click();
-        await page.getByText("ACG Funded has received your submission.", { exact: false }).waitFor();
-        assert.equal(tracked.find(call => call.path.endsWith("/applications")).body.business.studentCount, 20);
+        const form = page.locator("#apply form");
+        for (const [name, category, field, fieldLabel, submittedValue] of [
+          ["Become an Institutional Partner", "INSTITUTIONAL", "studentCount", "Number of students", "20"],
+          ["Affiliate Partners", "AFFILIATE", "promotionChannels", "Promotion channels", "Newsletter and community"],
+          ["IB Partners", "IB", "brokerageDetails", "Brokerage and network details", "Independent trading network"],
+        ]) {
+          const cta = category === "INSTITUTIONAL"
+            ? page.getByRole("link", { name })
+            : page.locator(".pl-programme").filter({ has: page.getByRole("heading", { name }) }).getByRole("link", { name: "Register your interest" });
+          await cta.click();
+          await page.waitForURL(/#apply$/);
+          assert.equal(await form.getByLabel("Programme", { exact: true }).inputValue(), category);
+          assert.equal(await form.getByLabel(fieldLabel).count(), 1);
+          await form.getByLabel("Full name").fill("Test Applicant");
+          await form.getByLabel("Work email").fill("applicant@example.test");
+          await form.getByLabel("Organisation name").fill("Example Trading Organisation");
+          await form.getByLabel("Country or territory").selectOption({ label: "Portugal" });
+          await form.getByLabel(fieldLabel).fill(submittedValue);
+          await form.getByLabel("Tell us about your organisation").fill("A production-contract fixture submission.");
+          await form.getByRole("button", { name: category === "INSTITUTIONAL" ? "Submit application" : "Register your interest" }).click();
+          await page.getByText("ACG Funded has received your submission.", { exact: false }).waitFor();
+          const application = tracked.filter(call => call.path.endsWith("/applications")).at(-1).body;
+          assert.equal(application.category, category);
+          assert.equal(application.business.countryCode, "PT");
+          assert.equal(application.business[field], category === "INSTITUTIONAL" ? Number(submittedValue) : submittedValue);
+          assert.deepEqual(Object.keys(application.business).sort(), ["countryCode", "description", "organisationName", field].sort());
+          await page.getByRole("button", { name: "Submit another enquiry" }).click();
+        }
+      });
+      await useCase(browser, { mobile }, async ({ page }) => {
+        await page.goto(base + "/partners");
+        await page.getByRole("heading", { name: "Find your partnership." }).waitFor();
+        const ib = page.locator(".pl-programme").filter({ has: page.getByRole("heading", { name: "IB Partners" }) });
+        await ib.getByText("Intake closed").waitFor();
+        assert.equal(await ib.getByRole("link").count(), 0);
+        const programme = page.getByLabel("Programme", { exact: true });
+        assert.equal(await programme.locator('option[value="IB"]').getAttribute("disabled"), "");
+        await page.getByLabel("Full name").fill("Draft Name");
+        await programme.selectOption("AFFILIATE");
+        await page.getByLabel("Promotion channels").waitFor();
+        assert.equal(await page.getByLabel("Number of students").count(), 0);
+        assert.equal(await page.getByLabel("Full name").inputValue(), "Draft Name");
       });
       await useCase(browser, { mobile, programsOff: true }, async ({ page }) => {
         await page.goto(base + "/partners");
         await page.getByText("Partnership programmes are currently unavailable.").waitFor();
         assert.equal(await page.getByRole("button", { name: "Submit application" }).count(), 0);
-        await page.getByRole("link", { name: "Explore ACG Funded" }).click();
-        await page.getByRole("heading", { level: 1 }).first().waitFor();
+        await page.getByRole("link", { name: "ACG Funded home" }).first().click();
+        await page.getByRole("heading", { name: /Prove your edge/ }).waitFor();
         assert.equal(new URL(page.url()).pathname, "/");
       });
+
+      await useCase(browser, { mobile }, async ({ page, tracked }) => {
+        await page.goto(base + "/r/redesign-fixture");
+        await page.getByRole("heading", { name: "Partner referrals are paused" }).waitFor();
+        assert.equal(tracked.some(call => call.path.includes("/api/partners/referrals/")), false);
+      });
+      if (publicOnly) {
+        console.log(engine + " — passed public Partners");
+        continue;
+      }
 
       console.log(engine + " — invitation MFA, scoped workspace tabs and returning session");
       await useCase(browser, { mobile, aal: "aal1", locked: true }, async ({ page, tracked }) => {
@@ -199,7 +289,7 @@ try {
         await page.getByRole("button", { name: "Accept terms and activate" }).click();
         await page.getByRole("heading", { name: "Partner Portal" }).waitFor();
         assert.ok(tracked.some(call => call.path.endsWith("/accept")));
-        await page.getByRole("heading", { name: "Complimentary student allocations" }).waitFor();
+        await page.getByRole("heading", { name: "Student allocations" }).waitFor();
         await page.getByLabel("Distribution method").selectOption("link");
         await page.getByRole("button", { name: "Generate claim links" }).click();
         const download = page.waitForEvent("download");
@@ -274,6 +364,27 @@ try {
           page.getByRole("button", { name: "Record decision" }).click(),
         ]);
         assert.equal(tracked.find(call => call.path.endsWith("/review")).body.status, "IN_REVIEW");
+        await page.getByRole("button", { name: "Partner registry" }).click();
+        await page.getByRole("button", { name: "Manage institution" }).click();
+        await page.getByRole("button", { name: "Student allocations" }).click();
+        await page.getByText("Prepare a student allocation", { exact: true }).click();
+        const allocation = page.locator("form").filter({ has: page.getByRole("button", { name: "Create student allocation" }) });
+        const accountSize = allocation.getByLabel("Approved 2-Step account size (USD)");
+        assert.equal(await accountSize.inputValue(), "");
+        await accountSize.fill("5000");
+        for (const [field, value] of Object.entries({
+          approvalReference: "internal-fixture", quantity: "1", startsAt: "2099-12-01T10:00", expiresAt: "2099-12-02T10:00",
+          phase1ProfitTarget: "8", phase2ProfitTarget: "5", dailyLoss: "5", maxLoss: "10", minTradingDays: "4", profitSplit: "80",
+        })) await allocation.locator('input[name="' + field + '"]').fill(value);
+        for (const [field, value] of Object.entries({
+          duplicateScope: "ALLOCATION", payoutFrequency: "Biweekly", newsTrading: "YES", weekendHolding: "NO",
+        })) await allocation.locator('select[name="' + field + '"]').selectOption(value);
+        await allocation.getByLabel("Email", { exact: true }).check();
+        await Promise.all([
+          page.waitForResponse(response => response.url().endsWith("/student-allocations") && response.request().method() === "POST"),
+          allocation.getByRole("button", { name: "Create student allocation" }).click(),
+        ]);
+        assert.equal(tracked.find(call => call.method === "POST" && call.path.endsWith("/student-allocations")).body.challengeConfiguration.accountSize, 5000);
       });
       await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
         await page.goto(base + "/fixture-payment");

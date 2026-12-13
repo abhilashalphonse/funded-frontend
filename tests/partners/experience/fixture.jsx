@@ -12,7 +12,7 @@ const parts = url.pathname.split("/");
 let content = <PartnersPage />;
 
 if (parts[2] === "portal") {
-  content = <PartnerPortal partnerId={parts[3]} tab={url.searchParams.get("tab")} customerHref="/?postPurchase=dashboard" />;
+  content = <PartnerPortal partnerId={parts[3]} tab={url.searchParams.get("tab")} customerHref="/?postPurchase=dashboard" release={{ commerce: true, promotions: true, settlements: false }} />;
 }
 if (parts[2] === "claims") content = <StudentClaimPage />;
 if (parts[2] === "invitations") content = <PartnerInvitationPage />;

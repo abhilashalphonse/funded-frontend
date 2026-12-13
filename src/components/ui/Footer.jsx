@@ -1,4 +1,3 @@
-import React from 'react';
 import logo from '../../assets/ACG.png';
 
 const FOOTER_LINKS = [
@@ -18,13 +17,13 @@ const LEGAL_LINKS = [
   { label: 'Privacy Policy', href: '/legal/privacy-policy' },
 ];
 
-export default function Footer({ showInstantAccounts = false }) {
+export default function Footer({ showInstantAccounts = false, homeHref = "" }) {
   return (
     <footer className="bg-[#05060A] border-t border-white/[0.08] pt-16 pb-10">
       <div className="max-w-[1224px] mx-auto px-6">
         <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between mb-14">
           <div className="space-y-4">
-            <a href="#top" className="inline-flex items-center gap-2" aria-label="Back to top">
+            <a href={homeHref || "#top"} className="inline-flex items-center gap-2" aria-label={homeHref ? "ACG Funded home" : "Back to top"}>
               <img src={logo} width={80} alt="ACG Funded" />
             </a>
             <p className="text-[#888888] text-sm max-w-[300px] leading-relaxed">
@@ -33,11 +32,12 @@ export default function Footer({ showInstantAccounts = false }) {
           </div>
 
           <nav aria-label="Footer navigation">
+            {homeHref && <a className="mb-4 inline-block text-sm font-semibold text-[#d3d5dc] hover:text-white" href={homeHref}>Return to ACG Funded</a>}
             <ul className="grid grid-cols-2 gap-x-8 gap-y-3 sm:grid-cols-3">
               {showInstantAccounts && (
                 <li>
                   <a
-                    href="#instant-accounts"
+                    href={homeHref + "#instant-accounts"}
                     className="text-sm text-[#888888] transition-colors duration-200 hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                   >
                     Instant Accounts
@@ -47,7 +47,7 @@ export default function Footer({ showInstantAccounts = false }) {
               {FOOTER_LINKS.map((link) => (
                 <li key={link.label}>
                   <a
-                    href={link.href}
+                    href={link.href.startsWith("#") ? homeHref + link.href : link.href}
                     className="text-sm text-[#888888] hover:text-white transition-colors duration-200"
                   >
                     {link.label}

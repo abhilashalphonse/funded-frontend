@@ -118,7 +118,7 @@ export function ClaimSection({ api, canManage }) {
   })) : null;
   const reload = () => { invitations.reload(); allocations.reload(); };
   return <div className="px-stack">
-    <section className="px-panel"><h3>Complimentary student allocations</h3>
+    <section className="px-panel"><h3>Student allocations</h3>
       {allocations.loading || allocations.error ? <DataState resource={allocations}>{() => null}</DataState>
         : !Array.isArray(availableAllocations) ? <Feedback>Allocation balances are currently unavailable.</Feedback>
           : availableAllocations.length === 0 ? <p>No student allocations are assigned.</p>

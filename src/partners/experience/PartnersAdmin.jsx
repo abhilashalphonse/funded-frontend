@@ -271,7 +271,7 @@ function Analytics({ partnerId, extras }) {
 function Students({ api, extras, partnerId }) {
   const [roster, setRoster] = useState(false);
   return <>
-    <AdminList api={api} path="/student-allocations" empty="No complimentary allocations have been created." render={(item, reload) => <article className="px-record" key={item.allocationId}>
+    <AdminList api={api} path="/student-allocations" empty="No student allocations have been created." render={(item, reload) => <article className="px-record" key={item.allocationId}>
       <h3>Student allocation</h3>
       <Facts facts={[
         ["Allocation ID", item.allocationId], ["Status", label(item.status)], ["Quantity", item.quantity], ["Reserved", item.reserved], ["Consumed", item.consumed],
@@ -290,11 +290,11 @@ function Students({ api, extras, partnerId }) {
         <Field label="New status"><select name="status"><option value="">Keep current status</option>{["ACTIVE", "SUSPENDED", "CLOSED"].map(value => <option key={value} value={value}>{label(value)}</option>)}</select></Field>
       </Submit></details>
     </article>}>
-      {reload => <details><summary>Prepare a complimentary allocation</summary>
-        <p>Use the exact approved $5,000 2-Step Challenge Builder terms.</p>
+      {reload => <details><summary>Prepare a student allocation</summary>
+        <p>Enter the approved Challenge Builder terms for this institution.</p>
         <label className="px-check"><input type="checkbox" checked={roster} onChange={event => setRoster(event.target.checked)} />Use an approved email roster</label>
         <Submit title="Create student allocation" onChange={reload} submit={form => write(api, "/student-allocations", {
-          challengeConfiguration: { step: "2step", accountSize: 5000,
+          challengeConfiguration: { step: "2step", accountSize: number(form, "accountSize"),
             rules: Object.fromEntries(Object.keys(rules).map(key => [key, number(form, key)])),
             commercial: { profitSplit: number(form, "profitSplit"), payoutFrequency: form.get("payoutFrequency"), newsTrading: form.get("newsTrading") === "YES", weekendHolding: form.get("weekendHolding") === "YES" },
           },
@@ -304,6 +304,7 @@ function Students({ api, extras, partnerId }) {
           distribution: form.getAll("distribution"),
         })}>
           <Input name="approvalReference" label="Approval evidence reference" maxLength={240} />
+          <Input name="accountSize" label="Approved 2-Step account size (USD)" type="number" min="1" />
           <Input name="offerRevision" label="Expected offer SHA-256 (optional)" pattern="[0-9a-f]{64}" required={false} />
           <Input name="quantity" label="Quantity" type="number" min="1" max="100000" />
           <Input name="startsAt" label="Start (local time)" type="datetime-local" />
