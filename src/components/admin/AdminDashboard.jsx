@@ -262,18 +262,37 @@ function Inspector({ title, subtitle, children, onClose }) {
 
 function ConfirmModal({ action, entity, onClose, onConfirm, busy }) {
   const [reason, setReason] = useState("");
+  const [utr, setUtr] = useState("");
+  const [amountInr, setAmountInr] = useState("");
+  const recordingRefund = action.type === "sunpayRefund";
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center overflow-y-auto bg-black/70 px-3 py-4 backdrop-blur-sm" onMouseDown={onClose}>
       <div className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#111] p-4 sm:p-5" onMouseDown={e => e.stopPropagation()}>
         <h3 className="text-base font-semibold text-white">{action.label}</h3>
         <p className="mt-1 text-xs text-zinc-500">{entity}</p>
+        {recordingRefund && (
+          <div className="mt-4 space-y-3">
+            <p className="text-sm text-zinc-300">Use the receipt for the completed refund of {money(action.paidAmount, "INR")}. Recording it pauses trading access for this purchase.</p>
+            <label className="block text-xs text-zinc-400">
+              Refunded amount in INR
+              <input value={amountInr} onChange={event => setAmountInr(event.target.value)} inputMode="decimal" autoComplete="off"
+                className="mt-1 block w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-sm text-white" />
+            </label>
+            <label className="block text-xs text-zinc-400">
+              Refund UTR
+              <input value={utr} onChange={event => setUtr(event.target.value)} autoComplete="off" maxLength={96}
+                className="mt-1 block w-full rounded-lg border border-white/10 bg-black px-3 py-2 text-sm text-white" />
+            </label>
+          </div>
+        )}
         <label className="mt-5 block text-[11px] font-medium uppercase tracking-[0.12em] text-zinc-500">Reason</label>
         <textarea value={reason} onChange={e => setReason(e.target.value)} rows={4}
           className="mt-2 w-full resize-none rounded-xl border border-white/10 bg-black px-3 py-2.5 text-sm text-white outline-none focus:border-white/25"
           placeholder="Required for the audit log" />
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={onClose} className="rounded-lg border border-white/10 px-4 py-2 text-xs font-semibold text-zinc-300 hover:bg-white/5">Cancel</button>
-          <button disabled={!reason.trim() || busy} onClick={() => onConfirm(reason)}
+          <button disabled={!reason.trim() || busy || (recordingRefund && (!utr.trim() || !amountInr.trim()))}
+            onClick={() => onConfirm(reason, recordingRefund ? { utr: utr.trim(), amountInr: amountInr.trim() } : undefined)}
             className="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-40">{busy ? "Applying…" : action.label}</button>
         </div>
       </div>
@@ -746,16 +765,22 @@ export default function AdminDashboard() {
     }
   };
 
-  const performAction = async reason => {
+  const performAction = async (reason, evidence) => {
     if (!action) return;
     const currentAction = action;
     setActionBusy(true);
     setOperationNotice(null);
     try {
+      let message = `${currentAction.label} completed. The operator audit trail has been updated.`;
       if (currentAction.type === "customer") {
         await adminFetch(`/users/${encodeURIComponent(currentAction.id)}/status`, { method: "POST", body: JSON.stringify({ status: currentAction.value, reason }) });
       } else if (currentAction.type === "payment") {
         await adminFetch(`/payments/${encodeURIComponent(currentAction.id)}/retry-activation`, { method: "POST", body: JSON.stringify({ reason }) });
+      } else if (currentAction.type === "sunpayRefund") {
+        const result = await adminFetch(`/payments/${encodeURIComponent(currentAction.id)}/record-sunpay-refund`, {
+          method: "POST", body: JSON.stringify({ reason, ...evidence }),
+        });
+        message = result.pausePending ? "Refund recorded. The account pause is queued." : "Refund recorded and account access reconciled.";
       } else if (currentAction.type === "upiGateway") {
         await adminFetch("/upi-gateways/active", { method: "POST", body: JSON.stringify({ gatewayId: currentAction.value, reason }) });
       } else {
@@ -764,10 +789,16 @@ export default function AdminDashboard() {
       setAction(null);
       setSelected(null);
       setSelectedDetail(null);
-      setOperationNotice({ kind: "success", message: `${currentAction.label} completed. The operator audit trail has been updated.` });
+      setOperationNotice({ kind: "success", message });
       await load();
     } catch (err) {
-      if (err?.code === "TRADING_PLATFORM_CONTROL_PARTIAL_FAILURE" && currentAction.type === "customer") {
+      if (err?.code === "INSTANT_REFUND_PAUSE_PENDING") {
+        setAction(null);
+        setSelected(null);
+        setSelectedDetail(null);
+        setOperationNotice({ kind: "warning", message: err.message });
+        await load();
+      } else if (err?.code === "TRADING_PLATFORM_CONTROL_PARTIAL_FAILURE" && currentAction.type === "customer") {
         const failed = Array.isArray(err.details?.platformErrors) ? err.details.platformErrors.length : 0;
         setAction(null); // The customer status mutation committed: do not suggest blindly retrying.
         setOperationNotice({ kind: "warning", message: `Customer status was changed, but ${failed || "one or more"} linked trading account operation(s) failed. Review the affected accounts before taking another action. ${err.message}` });
@@ -2070,6 +2101,14 @@ export default function AdminDashboard() {
               className="mt-5 rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs font-semibold text-amber-300"
             >
               Retry activation
+            </button>
+          )}
+          {selected.productType === "INSTANT" && selected.provider === "sunpay" && selected.paymentMethod === "UPI"
+            && selected.status === "PAID" && selected.paidCurrency === "INR" && canOperate("FINANCE_WRITE") && (
+            <button type="button"
+              onClick={() => setAction({ type: "sunpayRefund", id: selected._id, paidAmount: selected.paidAmount, label: "Record confirmed refund" })}
+              className="mt-5 rounded-lg border border-amber-400/20 bg-amber-400/5 px-3 py-2 text-xs font-semibold text-amber-300">
+              Record confirmed refund
             </button>
           )}
         </div>
