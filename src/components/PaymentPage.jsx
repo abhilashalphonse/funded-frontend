@@ -819,7 +819,7 @@ function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard, promo
 }
 
 
-export default function PaymentPage({ instantSelection, partnerReferral, instantPartnerCheckoutEnabled = false, ...props }) {
+export default function PaymentPage({ instantSelection, partnerReferral, instantPartnerCheckoutEnabled, ...props }) {
   const { user, getAccessToken } = useAuth();
   const isInstant = instantSelection !== undefined;
   const referral = partnerReferral === undefined ? props.plan?.partnerReferral : partnerReferral;
@@ -852,10 +852,13 @@ export default function PaymentPage({ instantSelection, partnerReferral, instant
     <p role="alert">{recovery.error.message}</p>
     <PaymentButton onClick={() => { setRecovery(null); setRetryRecovery(value => value + 1); }}>Retry order lookup</PaymentButton>
   </CheckoutCard>;
-  const availableReferral = isInstant && !instantPartnerCheckoutEnabled
-    ? { ...referral, attributionRef: undefined, ...(referral.campaignId && { unavailable: {
+  if (isInstant && referral.campaignId && instantPartnerCheckoutEnabled == null) {
+    return <CheckoutCard><p role="status">Checking offer availability…</p></CheckoutCard>;
+  }
+  const availableReferral = isInstant && referral.campaignId && !instantPartnerCheckoutEnabled
+    ? { ...referral, unavailable: {
       code: "PARTNER_PRODUCT_CLOSED", message: "Institutional promotions for Instant Accounts are currently unavailable.",
-    } }) }
+    } }
     : referral;
   return <PromotionBoundary key={JSON.stringify([user?.id, availableReferral.campaignId, availableReferral.voucherCode, product])}
     referral={availableReferral} product={product} user={user} getAccessToken={getAccessToken} onSignIn={props.onSignIn}>
