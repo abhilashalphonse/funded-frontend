@@ -1,8 +1,10 @@
-import React, { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Printer, X } from "lucide-react";
 import acg from "../../assets/ACG.png";
 import InstantPayoutCertificate from "./InstantPayoutCertificate.jsx";
+import InstantCertificateActions from "./InstantCertificateActions.jsx";
+import { instantCertificateUrl } from "./instantWithdrawalPresentation.js";
 
 const usd = value => new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -23,6 +25,8 @@ const paidDate = value => {
 };
 
 export default function PayoutCertificateModal({ payout, onClose }) {
+  const certificateRef = useRef(null);
+  const [qrReady, setQrReady] = useState(false);
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -79,7 +83,9 @@ export default function PayoutCertificateModal({ payout, onClose }) {
       <button type="button" aria-label="Close certificate" onClick={onClose} className="absolute inset-0" />
 
       <div className={instant ? "relative w-full max-w-[1040px]" : "relative w-full max-w-[880px]"}>
-        <div className="acg-certificate-controls mb-3 flex justify-end gap-2">
+        <div className="acg-certificate-controls mb-3 flex flex-wrap justify-end gap-2">
+          {instant && <InstantCertificateActions article={certificateRef} qrReady={qrReady}
+            verificationUrl={instantCertificateUrl(payout.certificateId, window.location.origin)} />}
           <button
             type="button"
             onClick={() => window.print()}
@@ -97,7 +103,7 @@ export default function PayoutCertificateModal({ payout, onClose }) {
           </button>
         </div>
 
-        {instant ? <InstantPayoutCertificate payout={payout} /> : <article
+        {instant ? <InstantPayoutCertificate key={payout.certificateId} payout={payout} certificateRef={certificateRef} onQrReady={setQrReady} /> : <article
           id="acg-payout-certificate"
           className="relative overflow-hidden rounded-[26px] border border-white/[0.12] bg-[#050505] px-6 py-8 text-white sm:px-12 sm:py-12"
         >

@@ -8,12 +8,9 @@ import Navbar from './Navbar';
 import Footer from './Footer';
 import BuildChallenge from './BuildChallenge';
 import FreeTrialSection from './FreeTrialSection';
-import InstantAccountsSection from './InstantAccountsSection';
 import { captureAttribution, trackEvent } from '../../utils/analytics.js';
 
-const instantAccountsPreview = import.meta.env.VITE_INSTANT_LIVE_ENABLED === 'true' || import.meta.env.VITE_INSTANT_ACCOUNTS_PREVIEW === 'true';
-
-function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTrial, instantResume, onInstantResume, onInstantSignIn }) {
+function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTrial, instant }) {
   useEffect(() => {
     captureAttribution();
     void trackEvent("landing_view");
@@ -43,24 +40,21 @@ function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTri
         onSignIn={onSignIn}
         onDashboard={onDashboard}
         onGetStarted={() => startChallenge("navbar")}
-        showInstantAccounts={instantAccountsPreview}
+        showInstantAccounts={Boolean(instant)}
       />
       <Hero onGetStarted={() => startChallenge("hero")} onFreeTrial={() => startTrial("hero_badge")} onSeeHowItWorks={scrollToHowItWorks} />
       <TrustSection />
       <div id="challenges">
-        <BuildChallenge onSelectPlan={onSelectPlan} />
+        <BuildChallenge onSelectPlan={onSelectPlan} instant={instant} followInstantLinks />
       </div>
       <HowItWorksSection onGetFunded={() => startChallenge("how_it_works")} onLearnMore={scrollToChallenges} />
       <FreeTrialSection
         onStartTrial={() => startTrial("landing_free_trial_section")}
         onViewChallenges={scrollToChallenges}
       />
-      {instantAccountsPreview && <InstantAccountsSection
-        resumeAllocation={instantResume} onResume={onInstantResume} onSignIn={onInstantSignIn} onOpenAccount={onDashboard}
-      />}
       <Proof />
       <Support />
-      <Footer showInstantAccounts={instantAccountsPreview} />
+      <Footer showInstantAccounts={Boolean(instant)} />
     </>
   );
 }

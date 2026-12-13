@@ -8,7 +8,7 @@ const certificateDate = new Intl.DateTimeFormat("en-US", {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 });
 
-export default function InstantPayoutCertificate({ payout }) {
+export default function InstantPayoutCertificate({ payout, certificateRef, onQrReady }) {
   const verificationUrl = instantCertificateUrl(payout.certificateId, window.location.origin);
   const [qr, setQr] = useState(null);
 
@@ -26,10 +26,14 @@ export default function InstantPayoutCertificate({ payout }) {
     return () => { active = false; };
   }, [verificationUrl]);
 
+  useEffect(() => {
+    if (qr?.url === verificationUrl) onQrReady?.(true);
+  }, [onQrReady, qr, verificationUrl]);
+
   const date = new Date(payout.paidAt);
   const name = payout.awardedTo || "ACG Trader";
   return (
-    <article id="acg-payout-certificate" className="instant-payout-certificate" aria-labelledby="instant-payout-certificate-title">
+    <article ref={certificateRef} id="acg-payout-certificate" className="instant-payout-certificate" aria-labelledby="instant-payout-certificate-title">
       <img src={certificateArtwork} alt="" className="instant-certificate-artwork" />
       <div className="instant-certificate-border" aria-hidden="true" />
       <div className="instant-certificate-brand" aria-label="ACG Funded">
@@ -53,7 +57,6 @@ export default function InstantPayoutCertificate({ payout }) {
           <><img src={qr.image} alt="" /><span>Scan to verify</span></>
         ) : <span>Verify payout</span>}
       </a>
-      <span className="sr-only">Certificate ID {payout.certificateId}</span>
     </article>
   );
 }

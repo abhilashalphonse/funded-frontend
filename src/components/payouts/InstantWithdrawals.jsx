@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RefreshCw, Wallet } from "lucide-react";
+import { ArrowDownToLine, RefreshCw, Wallet, X } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
 import InstantWithdrawalDetails from "./InstantWithdrawalDetails.jsx";
 import PayoutCertificateModal from "./PayoutCertificateModal.jsx";
@@ -51,6 +51,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
   const [useSaved, setUseSaved] = useState(false);
   const [amount, setAmount] = useState("");
   const [quote, setQuote] = useState(null);
+  const [withdrawalOpen, setWithdrawalOpen] = useState(false);
   const [certificate, setCertificate] = useState(null);
   const [linkedCertificate] = useState(() => {
     const id = window.sessionStorage.getItem(instantCertificateSessionKey);
@@ -60,6 +61,8 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
   const [busy, setBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const quoteHeading = useRef(null);
+  const withdrawalPanel = useRef(null);
+  const withdrawalButton = useRef(null);
 
   const request = useCallback(async (path, body, signal) => {
     const token = await getAccessToken();
@@ -117,6 +120,10 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
     if (quote) quoteHeading.current?.focus();
   }, [quote]);
 
+  useEffect(() => {
+    if (withdrawalOpen) withdrawalPanel.current?.focus();
+  }, [withdrawalOpen]);
+
   const plans = overview?.plans ?? [];
   const intake = overview?.intake;
   const manualMethods = intake?.manualMethods ?? [];
@@ -133,6 +140,17 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
   const canWithdraw = requestedCents && requestedCents !== "0" && BigInt(overview.availableCents) >= BigInt(requestedCents)
     && (!intake || ((manual || destination.walletAddress || destination.savedDestinationVersion)
       && BigInt(amountCents) >= BigInt(intake.minCents) && BigInt(amountCents) <= BigInt(intake.maxCents)));
+
+  const hasWithdrawalOption = Boolean(intake || plans.length);
+  const canOpenWithdrawal = hasWithdrawalOption && BigInt(overview.availableCents) >= BigInt(intake?.minCents ?? selected.amountCents);
+  const swiftNextAction = overview?.history.find(item => item.status === "RESERVED" && item.method === "SWIFT"
+    && item.settlementCents && !item.swiftQuoteAcceptedAt);
+
+  function closeWithdrawal() {
+    setWithdrawalOpen(false);
+    setQuote(null);
+    withdrawalButton.current?.focus();
+  }
 
   function refresh() {
     setError("");
@@ -162,7 +180,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
     setError("");
     try {
       await request("/withdrawals", { planId: quote.planId, quoteId: quote.quoteId });
-      setQuote(null);
+      closeWithdrawal();
       setWalletAddress("");
       setPayoutFields({});
       setAmount("");
@@ -182,11 +200,10 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
     <section className="space-y-5 rounded-2xl border border-white/10 bg-[#080808] p-5 text-white sm:p-6" aria-labelledby="instant-withdrawal-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-zinc-400">
-            <Wallet size={16} aria-hidden="true" />
-            <span className="text-xs">ACG Rewards{instantLiveEnabled ? '' : ' · Staging'}</span>
-          </div>
-          <h2 id="instant-withdrawal-title" className="mt-2 text-xl font-semibold">Instant withdrawals</h2>
+          <h2 id="instant-withdrawal-title" className="flex items-center gap-2 text-xl font-semibold">
+            <Wallet size={19} aria-hidden="true" /> ACG Rewards
+          </h2>
+          {!instantLiveEnabled && <p className="mt-1 text-xs text-zinc-400">Staging</p>}
         </div>
         <button type="button" className={quietStyle} disabled={loading || busy} onClick={refresh} aria-label="Refresh Instant withdrawals">
           <RefreshCw size={15} aria-hidden="true" />
@@ -198,76 +215,101 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
       {loading && !overview && <p role="status" className="text-sm text-zinc-400">Loading your wallet…</p>}
       {overview && (
         <>
-          <dl className="grid grid-cols-2 gap-3">
-            <div className="rounded-lg border border-white/10 p-3">
-              <dt className="text-xs text-zinc-400">Available balance</dt>
-              <dd className="mt-1 text-lg font-semibold tabular-nums" data-wallet-available>{withdrawalUsd(overview.availableCents)}</dd>
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <dl className="flex flex-wrap items-end gap-x-8 gap-y-3">
+                <div>
+                  <dt className="text-xs text-zinc-400">Available balance</dt>
+                  <dd className="mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl" data-wallet-available>{withdrawalUsd(overview.availableCents)}</dd>
+                </div>
+                <div className="pb-0.5">
+                  <dt className="text-xs text-zinc-400">Reserved for withdrawals</dt>
+                  <dd className="mt-1 text-base font-semibold tabular-nums" data-wallet-reserved>{withdrawalUsd(overview.reservedCents)}</dd>
+                </div>
+              </dl>
+              {hasWithdrawalOption && (
+                <button ref={withdrawalButton} type="button" className={actionStyle + " inline-flex items-center gap-2"}
+                  disabled={loading || busy || (!canOpenWithdrawal && !withdrawalOpen)}
+                  aria-expanded={withdrawalOpen} aria-controls="instant-withdrawal-request"
+                  onClick={() => withdrawalOpen ? closeWithdrawal() : setWithdrawalOpen(true)}>
+                  <ArrowDownToLine size={15} aria-hidden="true" /> Withdraw rewards
+                </button>
+              )}
             </div>
-            <div className="rounded-lg border border-white/10 p-3">
-              <dt className="text-xs text-zinc-400">Reserved for withdrawals</dt>
-              <dd className="mt-1 text-lg font-semibold tabular-nums" data-wallet-reserved>{withdrawalUsd(overview.reservedCents)}</dd>
-            </div>
-          </dl>
+            {intake && !canOpenWithdrawal && <p className="mt-3 text-xs text-zinc-400">{withdrawalUsd(intake.minCents)} available balance required to withdraw.</p>}
+            {swiftNextAction && <a className="mt-3 inline-block min-h-8 content-center text-sm text-white underline underline-offset-4" href="#instant-swift-acceptance">Review your Finance-confirmed SWIFT quote</a>}
+          </div>
+
+          {withdrawalOpen && (
+            <section id="instant-withdrawal-request" ref={withdrawalPanel} tabIndex={-1} aria-labelledby="instant-withdrawal-request-title"
+              className="space-y-4 rounded-xl border border-white/15 bg-[#111] p-4 outline-none focus-visible:border-white/40 sm:p-5">
+              <header className="flex items-center justify-between gap-2">
+                <h3 id="instant-withdrawal-request-title" className="text-base font-semibold">Request a withdrawal</h3>
+                <button type="button" aria-label="Close withdrawal request" className={quietStyle} disabled={busy} onClick={closeWithdrawal}><X size={15} aria-hidden="true" /></button>
+              </header>
+              {quote ? (
+                <div className="space-y-4">
+                  <h3 ref={quoteHeading} tabIndex={-1} className="text-sm font-semibold">Review withdrawal</h3>
+                  <InstantWithdrawalDetails details={quote} />
+                  {quote.method === "SWIFT" && <p className="text-xs text-zinc-400">Finance will confirm the net amount in USD. Review and accept it in your withdrawal history.</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={actionStyle} disabled={busy} onClick={confirm}>{busy ? "Confirming…" : "Confirm withdrawal"}</button>
+                    <button type="button" className={quietStyle} disabled={busy} onClick={() => { setQuote(null); setError(""); }}>Back</button>
+                  </div>
+                </div>
+              ) : intake ? (
+                <form className="space-y-3" onSubmit={event => { event.preventDefault(); void review(); }}>
+                  <p className="text-xs text-zinc-400">{!manual && `${withdrawalNetwork(intake.chainId)} · TRC20 · `}{withdrawalUsd(intake.minCents)} minimum</p>
+                  {manualMethods.length > 0 && (
+                    <label className="block text-xs text-zinc-400">Withdrawal method
+                      <select value={selectedMethod} onChange={event => {
+                        setMethod(event.target.value); setUseSaved(false); setPayoutFields({}); setError("");
+                      }} className={fieldStyle} disabled={busy}>
+                        {["USDT", ...manualMethods].map(id => <option key={id} value={id}>{payoutDestinations[id].label}</option>)}
+                      </select>
+                    </label>
+                  )}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="text-xs text-zinc-400">
+                      Withdrawal amount (USD)
+                      <input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" className={fieldStyle} disabled={busy} />
+                    </label>
+                    {!manual && !(useSaved && saved) && <label className="min-w-0 text-xs text-zinc-400">
+                      Recipient TRON wallet
+                      <input value={walletAddress} onChange={event => setWalletAddress(event.target.value)} spellCheck={false} autoComplete="off" maxLength={70} className={fieldStyle + " font-mono"} disabled={busy} />
+                    </label>}
+                  </div>
+                  {manual && !(useSaved && saved) && <ManualPayoutFields method={selectedMethod} fields={payoutFields} disabled={busy}
+                    fieldClass={fieldStyle} onChange={(key, value) => setPayoutFields(current => ({ ...current, [key]: value }))} />}
+                  {saved && <label className="flex gap-2 text-xs text-zinc-300"><input type="checkbox" checked={useSaved}
+                    onChange={event => setUseSaved(event.target.checked)} disabled={busy} /> Use saved {manual ? saved.label : "wallet"} · {saved.destination}</label>}
+                  <button type="submit" className={actionStyle} disabled={busy || loading || !canWithdraw}>Review withdrawal</button>
+                  {amountCents !== "0" && BigInt(amountCents) > BigInt(overview.availableCents) && <p className="text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
+                </form>
+              ) : selected ? (
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="min-w-0 flex-1 text-xs text-zinc-400">
+                    Approved withdrawal
+                    <select value={selected.planId} disabled={busy} onChange={event => setRequestedPlanId(event.target.value)} className="mt-1 block min-h-10 w-full rounded-lg border border-white/10 bg-[#111] px-3 text-sm text-white">
+                      {plans.map(plan => <option key={plan.planId} value={plan.planId}>{withdrawalUsdt(plan.netUsdtUnits)} · {plan.maskedDestination}</option>)}
+                    </select>
+                  </label>
+                  <button type="button" className={actionStyle} disabled={busy || loading || !canWithdraw} onClick={review}>{busy ? "Opening quote…" : "Review withdrawal"}</button>
+                  {!canWithdraw && <p className="w-full text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
+                </div>
+              ) : (
+                <p className="text-sm text-zinc-400">No unused withdrawal approvals.</p>
+              )}
+
+            </section>
+          )}
 
           {instantRewardJourneyEnabled && account && (
-            <>
-              <InstantAccountJourney account={account} showClaims refreshKey={refreshKey} request={request} />
-              {account.enabled && account.status === "ACTIVE" && !account.customerAccessBlocked && <InstantRewardClaim key={account.accountId} accountId={account.accountId} plans={plans} intake={intake} request={request} onConfirmed={refresh} savedWallet={savedWallet} />}
-            </>
-          )}
-          {quote ? (
-            <div className="space-y-4 rounded-xl border border-white/10 p-4">
-              <h3 ref={quoteHeading} tabIndex={-1} className="text-sm font-semibold">Review withdrawal</h3>
-              <InstantWithdrawalDetails details={quote} />
-              {quote.method === "SWIFT" && <p className="text-xs text-zinc-400">Finance will confirm the net amount in USD. Review and accept it in your withdrawal history.</p>}
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className={actionStyle} disabled={busy} onClick={confirm}>{busy ? "Confirming…" : "Confirm withdrawal"}</button>
-                <button type="button" className={quietStyle} disabled={busy} onClick={() => { setQuote(null); setError(""); }}>Back</button>
-              </div>
-            </div>
-          ) : intake ? (
-            <form className="space-y-3 rounded-xl border border-white/10 p-4" onSubmit={event => { event.preventDefault(); void review(); }}>
-              <h3 className="text-sm font-semibold">{manual ? "Withdraw rewards" : "Withdraw USDT"}</h3>
-              <p className="text-xs text-zinc-400">{!manual && `${withdrawalNetwork(intake.chainId)} · TRC20 · `}{withdrawalUsd(intake.minCents)} minimum</p>
-              {manualMethods.length > 0 && (
-                <label className="block text-xs text-zinc-400">Withdrawal method
-                  <select value={selectedMethod} onChange={event => {
-                    setMethod(event.target.value); setUseSaved(false); setPayoutFields({}); setError("");
-                  }} className={fieldStyle} disabled={busy}>
-                    {["USDT", ...manualMethods].map(id => <option key={id} value={id}>{payoutDestinations[id].label}</option>)}
-                  </select>
-                </label>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <label className="text-xs text-zinc-400">
-                  Withdrawal amount (USD)
-                  <input value={amount} onChange={event => setAmount(event.target.value)} inputMode="decimal" className={fieldStyle} disabled={busy} />
-                </label>
-                {!manual && !(useSaved && saved) && <label className="min-w-0 text-xs text-zinc-400">
-                  Recipient TRON wallet
-                  <input value={walletAddress} onChange={event => setWalletAddress(event.target.value)} spellCheck={false} autoComplete="off" maxLength={70} className={fieldStyle + " font-mono"} disabled={busy} />
-                </label>}
-              </div>
-              {manual && !(useSaved && saved) && <ManualPayoutFields method={selectedMethod} fields={payoutFields} disabled={busy}
-                fieldClass={fieldStyle} onChange={(key, value) => setPayoutFields(current => ({ ...current, [key]: value }))} />}
-              {saved && <label className="flex gap-2 text-xs text-zinc-300"><input type="checkbox" checked={useSaved}
-                onChange={event => setUseSaved(event.target.checked)} disabled={busy} /> Use saved {manual ? saved.label : "wallet"} · {saved.destination}</label>}
-              <button type="submit" className={actionStyle} disabled={busy || loading || !canWithdraw}>Review withdrawal</button>
-              {amountCents !== "0" && BigInt(amountCents) > BigInt(overview.availableCents) && <p className="text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
-            </form>
-          ) : selected ? (
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="min-w-0 flex-1 text-xs text-zinc-400">
-                Approved withdrawal
-                <select value={selected.planId} disabled={busy} onChange={event => setRequestedPlanId(event.target.value)} className="mt-1 block min-h-10 w-full rounded-lg border border-white/10 bg-[#111] px-3 text-sm text-white">
-                  {plans.map(plan => <option key={plan.planId} value={plan.planId}>{withdrawalUsdt(plan.netUsdtUnits)} · {plan.maskedDestination}</option>)}
-                </select>
-              </label>
-              <button type="button" className={actionStyle} disabled={busy || loading || !canWithdraw} onClick={review}>{busy ? "Opening quote…" : "Review withdrawal"}</button>
-              {!canWithdraw && <p className="w-full text-xs text-zinc-400">Your available balance is below this withdrawal amount.</p>}
-            </div>
-          ) : (
-            <p className="text-sm text-zinc-400">No unused withdrawal approvals.</p>
+            <InstantAccountJourney account={account} showClaims refreshKey={refreshKey} request={request}
+              renderClaim={progress => account.enabled && account.status === "ACTIVE" && !account.customerAccessBlocked && !progress.blocked
+                ? <InstantRewardClaim key={account.accountId} accountId={account.accountId} plans={plans} intake={intake}
+                    request={request} onConfirmed={refresh} savedWallet={savedWallet} maximumGrossCents={progress.claimable?.grossCents} />
+                : null} />
           )}
 
           {overview.history.length > 0 && (
@@ -275,7 +317,7 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
               <h3 className="mb-2 text-sm font-semibold">Withdrawal history</h3>
               <ul className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
                 {overview.history.map(item => (
-                  <li key={item.withdrawalId} className="space-y-1 py-3">
+                  <li key={item.withdrawalId} id={swiftNextAction?.withdrawalId === item.withdrawalId ? "instant-swift-acceptance" : undefined} className="space-y-1 py-3">
                     <div className="flex flex-wrap items-baseline justify-between gap-1">
                       <span className="text-sm font-medium">{withdrawalSettlement(item)}</span>
                       <span className={item.status === "SETTLED" ? "text-xs text-emerald-300" : "text-xs text-zinc-400"}>{withdrawalState(item)}</span>
@@ -289,18 +331,23 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
                         });
                         refresh();
                       }} />}
-                    {item.transferReference && <p className="break-all font-mono text-[11px] text-zinc-400">{item.transferReference}</p>}
-                    {item.status === "SETTLED" && item.transactionId ? (
+                    {verifiedReceipt(item) && (
                       <details className="pt-1">
                         <summary className="cursor-pointer text-xs font-medium text-white">View verified payout receipt</summary>
                         <div className="space-y-2 py-2">
                           <p className="text-sm font-semibold">Your reward. Delivered.</p>
-                          {item.settledAt && <p className="text-xs text-zinc-400">Confirmed {new Date(item.settledAt).toLocaleString()}</p>}
-                          <p className="text-xs text-zinc-400">Wallet debit {withdrawalUsd(item.amountCents)} · Fee {withdrawalUsd(item.feeCents)}</p>
-                          <p className="break-all font-mono text-[11px] text-zinc-400">{item.transactionId}</p>
+                          <p className="text-xs text-zinc-400">Confirmed <time dateTime={item.settledAt}>{new Date(item.settledAt).toLocaleString()}</time></p>
+                          <p className="text-xs text-zinc-400">Wallet debit {withdrawalUsd(item.amountCents)} · {BigInt(item.feeCents) > 0n ? "Fee " + withdrawalUsd(item.feeCents) : "Provider fees covered by ACG"}</p>
+                          <p className="break-all text-xs text-zinc-400">{item.method ? "Bank transfer reference" : "TRON transaction reference"} <span className="font-mono">{item.transferReference || item.transactionId}</span></p>
                         </div>
                       </details>
-                    ) : item.transactionId && <p className="break-all font-mono text-[11px] text-zinc-400">{item.transactionId}</p>}
+                    )}
+                    {item.status === "SUBMITTED" && (item.transactionId || item.transferReference) && (
+                      <details className="pt-1">
+                        <summary className="cursor-pointer text-xs font-medium text-white">View payment details</summary>
+                        <p className="break-all py-2 text-xs text-zinc-400">{item.method ? "Bank transfer reference" : "TRON transaction reference"} <span className="font-mono">{item.transferReference || item.transactionId}</span></p>
+                      </details>
+                    )}
                     {verifiedReceipt(item) && (
                       <button type="button" className={quietStyle} onClick={() => setCertificate(certificateFromReceipt(item, awardedTo))}>
                         View payout certificate
@@ -317,7 +364,9 @@ export default function InstantWithdrawals({ showWhenEmpty = false, fallback = n
               <ul className="mt-2 divide-y divide-white/10">
                 {overview.activity.map(item => (
                   <li key={item.entryId} className="flex flex-wrap justify-between gap-1 py-2 text-sm">
-                    <span>{activityLabels[item.type]}{item.accountId && <small className="block text-zinc-400">{item.accountId}</small>}</span>
+                    <span>{activityLabels[item.type]}{item.accountId && <small className="block text-zinc-400">
+                      {item.accountId === account?.accountId && account.platformAccountCode ? "Instant Account · " + account.platformAccountCode : "Instant Account"}
+                    </small>}</span>
                     <span className="text-right">{withdrawalUsd(item.amountCents)}<small className="block text-zinc-400">{new Date(item.createdAt).toLocaleString()}</small></span>
                   </li>
                 ))}

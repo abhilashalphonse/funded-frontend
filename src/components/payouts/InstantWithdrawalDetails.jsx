@@ -34,8 +34,8 @@ export default function InstantWithdrawalDetails({ details, finance = false }) {
         <dd className="mt-1 font-medium tabular-nums text-white">{withdrawalUsd(details.amountCents)}</dd>
       </div>
       <div>
-        <dt className="text-xs text-zinc-400">Fee</dt>
-        <dd className="mt-1 font-medium tabular-nums text-white">{withdrawalUsd(details.feeCents)}</dd>
+        <dt className="text-xs text-zinc-400">Provider fees</dt>
+        <dd className="mt-1 font-medium tabular-nums text-white">{BigInt(details.feeCents) > 0n ? withdrawalUsd(details.feeCents) : "Covered by ACG"}</dd>
       </div>
       <div>
         <dt className="text-xs text-zinc-400">Recipient receives</dt>

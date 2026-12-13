@@ -8,6 +8,12 @@ export const INSTANT_PREVIEW_TIERS = Object.freeze([
   Object.freeze({ allocation: 20_000, standardFeeCents: 59_900, avgRewardUsdCents: 141_850 }),
 ]);
 
+export const instantAccountsVisible = import.meta.env?.VITE_INSTANT_LIVE_ENABLED === 'true'
+  || import.meta.env?.VITE_INSTANT_ACCOUNTS_PREVIEW === 'true';
+
+export const instantCheckoutEnabled = import.meta.env?.VITE_INSTANT_LIVE_ENABLED === 'true'
+  || import.meta.env?.VITE_INSTANT_STAGING_CHECKOUT === 'true';
+
 export const INSTANT_PREVIEW_PROMO_PERCENT = 35;
 export const INSTANT_SCALING_MAX = 25_000;
 export const INSTANT_MINIMUM_REWARD_CREDIT = 7;

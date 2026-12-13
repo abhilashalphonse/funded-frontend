@@ -15,6 +15,7 @@ import {
 import { calculatePrice, validateChallengeConfiguration } from '../../utils/pricingEngine.js';
 import { CHALLENGE_PRESETS } from '../../utils/challengePresets.js';
 import { trackEvent } from '../../utils/analytics.js';
+import InstantAccountsSection from './InstantAccountsSection.jsx';
 
 /* ============================================================================
    HELPERS
@@ -65,7 +66,7 @@ function SegmentedControl({ options, value, onChange, size = 'md', ariaLabel }) 
    ChallengeHeader
    ============================================================================ */
 
-function ChallengeHeader({ onBack }) {
+function ChallengeHeader({ onBack, instantSelected }) {
   return (
     <div className="relative mb-10 flex flex-col items-center text-center pt-12 sm:pt-0">
       {onBack && (
@@ -79,18 +80,19 @@ function ChallengeHeader({ onBack }) {
         </button>
       )}
       <h1 className="text-3xl sm:text-5xl font-medium tracking-tighter text-white mb-3 leading-[1.1]">
-        Build Your Challenge
+        {instantSelected ? 'Instant Accounts' : 'Build Your Challenge'}
       </h1>
-      <p className="text-base sm:text-lg text-gray-400 font-light max-w-md">
-        You choose the capital, risk and trading conditions. We price the risk.
-      </p>
+      {!instantSelected && (
+        <p className="text-base sm:text-lg text-gray-400 font-light max-w-md">
+          You choose the capital, risk and trading conditions. We price the risk.
+        </p>
+      )}
     </div>
   );
 }
 
 /* ============================================================================
-   PathCard + PathSelector — Step 1 of the flow: the two flagship
-   configurations, shown as product cards rather than a settings toggle.
+   PathCard + PathSelector — account choices shown above the active form.
    ============================================================================ */
 
 function PathCard({ step, active, onSelect }) {
@@ -149,27 +151,47 @@ function PathCard({ step, active, onSelect }) {
   );
 }
 
-function PathSelector({ step, onChange }) {
+function PathSelector({ step, onChange, instantAvailable, instantSelected, onSelectInstant, selectorRef }) {
   return (
-    <section className="mb-12">
+    <section ref={selectorRef} className={instantSelected ? 'mb-6 scroll-mt-20 sm:mb-8' : 'mb-12 scroll-mt-20'}>
       <div className="text-center mb-4">
         <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          Choose your evaluation
+          {instantAvailable ? 'Choose your account' : 'Choose your evaluation'}
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl mx-auto w-full">
+      <div className={`grid grid-cols-1 gap-4 mx-auto w-full ${instantAvailable ? 'sm:grid-cols-3 max-w-5xl' : 'sm:grid-cols-2 max-w-2xl'}`}>
         <PathCard
           step={STEP_TYPES.TWO_STEP}
-          active={step === STEP_TYPES.TWO_STEP}
+          active={!instantSelected && step === STEP_TYPES.TWO_STEP}
           onSelect={onChange}
         />
 
         <PathCard
           step={STEP_TYPES.ONE_STEP}
-          active={step === STEP_TYPES.ONE_STEP}
+          active={!instantSelected && step === STEP_TYPES.ONE_STEP}
           onSelect={onChange}
         />
+
+        {instantAvailable && (
+          <button
+            type="button"
+            onClick={onSelectInstant}
+            aria-pressed={instantSelected}
+            className={`flex items-start justify-between gap-3 rounded-xl border p-5 text-left transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:p-6 ${
+              instantSelected ? 'border-white/40 bg-white/[0.05]' : 'border-white/[0.08] bg-[#0A0C12] hover:border-white/20 hover:bg-white/[0.02]'
+            }`}
+          >
+            <span>
+              <span className="block text-lg font-medium text-white">Instant</span>
+              <span className="mt-1 block text-xs text-gray-500">No evaluation</span>
+              <span className="mt-3 block text-xs text-gray-400">Trade right away.</span>
+            </span>
+            <span aria-hidden="true" className={`mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${instantSelected ? 'border-white bg-white' : 'border-white/20'}`}>
+              {instantSelected && <Check className="h-3.5 w-3.5 text-[#05060A]" strokeWidth={3} />}
+            </span>
+          </button>
+        )}
       </div>
     </section>
   );
@@ -709,14 +731,50 @@ function SummaryLine({ label, value }) {
    intentionally out of scope for this component.
    ============================================================================ */
 
-export default function BuildChallenge({ onSelectPlan, onBack, actionLabel = "Start Your Challenge", actionLoading = false, notice = "" }) {
+export default function BuildChallenge({
+  onSelectPlan, onBack, actionLabel = "Start Your Challenge", actionLoading = false, notice = "", instant, followInstantLinks = false,
+}) {
   const [step, setStep] = useState(STEP_TYPES.TWO_STEP);
   const [accountSize, setAccountSize] = useState(RECOMMENDED_ACCOUNT_SIZE);
   const [rules, setRules] = useState(DEFAULT_RULES[STEP_TYPES.TWO_STEP]);
   const [advanced, setAdvanced] = useState(DEFAULT_COMMERCIAL_CONFIG);
   const [activePresetId, setActivePresetId] = useState('balanced');
+  const instantAvailable = Boolean(instant);
+  const hasInstantResume = Boolean(instant?.resumeAllocation);
+  const [accountPanel, setAccountPanel] = useState(() => (
+    instant && (hasInstantResume || (followInstantLinks && (
+      window.location.hash === '#instant-accounts' || new URLSearchParams(window.location.search).has('instant')
+    ))) ? 'instant' : null
+  ));
+  const instantSelected = instantAvailable && accountPanel === 'instant';
 
   const builderRoot = useRef(null);
+  const selectorRef = useRef(null);
+  useEffect(() => {
+    if (!instantAvailable || !followInstantLinks) return undefined;
+    let frame;
+    const showSelector = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => selectorRef.current?.scrollIntoView());
+    };
+    function openFromHash() {
+      if (window.location.hash !== '#instant-accounts') return;
+      setAccountPanel('instant');
+      showSelector();
+    }
+    const startsAtInstant = window.location.hash === '#instant-accounts'
+      || new URLSearchParams(window.location.search).has('instant');
+    if (startsAtInstant) showSelector();
+    window.addEventListener('hashchange', openFromHash);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('hashchange', openFromHash);
+    };
+  }, [instantAvailable, followInstantLinks]);
+
+  useEffect(() => {
+    if (instantSelected) void trackEvent('instant_landing_view');
+  }, [instantSelected]);
   const measuredEngagement = useRef(false);
   useEffect(() => {
     if (actionLabel === "Start Free Trial" || measuredEngagement.current) return undefined;
@@ -734,13 +792,20 @@ export default function BuildChallenge({ onSelectPlan, onBack, actionLabel = "St
   }, [actionLabel]);
 
   const handleStepChange = useCallback((nextStep) => {
+    if (instantSelected) {
+      setAccountPanel('evaluation');
+      if (followInstantLinks && window.location.hash === '#instant-accounts') {
+        window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+      }
+      if (nextStep === step) return;
+    }
     setStep(nextStep);
     setRules(DEFAULT_RULES[nextStep]);
     setActivePresetId(nextStep === STEP_TYPES.TWO_STEP ? 'balanced' : 'fast-track');
 
     const { min, max } = ACCOUNT_SIZE_CONFIG[nextStep];
     setAccountSize((current) => clamp(current, min, max));
-  }, []);
+  }, [followInstantLinks, instantSelected, step]);
 
   const handlePresetSelect = useCallback((preset) => {
     setStep(preset.step);
@@ -899,54 +964,63 @@ export default function BuildChallenge({ onSelectPlan, onBack, actionLabel = "St
         }}
       />
 
-      <div className="relative z-10 max-w-5xl mx-auto px-4 pb-10 pt-10 sm:px-6 sm:py-24">
-        <div ref={builderRoot}><ChallengeHeader onBack={onBack} /></div>
-<PathSelector step={step} onChange={handleStepChange} />
-<AccountSizeSelector
-  step={step}
-  value={accountSize}
-  onChange={handleAccountSizeChange}
-/>
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
-          <div>
-            <RuleConfigurator step={step} rules={rules} onRuleChange={handleRuleChange} fieldErrors={fieldErrors} />
-            <AdvancedOptions advanced={advanced} onAdvancedChange={handleAdvancedChange} />
+      <div className={`relative z-10 mx-auto max-w-5xl px-4 pt-10 sm:px-6 sm:pt-24 ${instantSelected ? '' : 'pb-10 sm:pb-24'}`}>
+        <div ref={builderRoot}><ChallengeHeader onBack={onBack} instantSelected={instantSelected} /></div>
+        <PathSelector
+          step={step}
+          onChange={handleStepChange}
+          instantAvailable={instantAvailable}
+          instantSelected={instantSelected}
+          onSelectInstant={() => setAccountPanel('instant')}
+          selectorRef={selectorRef}
+        />
+        <div hidden={instantSelected}>
+          <AccountSizeSelector step={step} value={accountSize} onChange={handleAccountSizeChange} />
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
+            <div>
+              <RuleConfigurator step={step} rules={rules} onRuleChange={handleRuleChange} fieldErrors={fieldErrors} />
+              <AdvancedOptions advanced={advanced} onAdvancedChange={handleAdvancedChange} />
+            </div>
+
+            <div className="hidden lg:block">
+              <ChallengeSummary
+                step={step}
+                accountSize={accountSize}
+                rules={rules}
+                advanced={advanced}
+                pricing={pricing}
+                isValid={validation.valid}
+                validationErrors={validation.errors}
+                onStart={handleStart}
+                actionLabel={actionLabel}
+                actionLoading={actionLoading}
+                notice={notice}
+              />
+            </div>
           </div>
 
-          <div className="hidden lg:block">
+          <div className="mt-6 lg:hidden">
             <ChallengeSummary
-            step={step}
-            accountSize={accountSize}
-            rules={rules}
-            advanced={advanced}
-            pricing={pricing}
-            isValid={validation.valid}
-            validationErrors={validation.errors}
-            onStart={handleStart}
-            actionLabel={actionLabel}
-            actionLoading={actionLoading}
-            notice={notice}
-          />
+              step={step}
+              accountSize={accountSize}
+              rules={rules}
+              advanced={advanced}
+              pricing={pricing}
+              isValid={validation.valid}
+              validationErrors={validation.errors}
+              onStart={handleStart}
+              actionLabel={actionLabel}
+              actionLoading={actionLoading}
+              notice={notice}
+            />
           </div>
         </div>
-
-        <div className="mt-6 lg:hidden">
-          <ChallengeSummary
-            step={step}
-            accountSize={accountSize}
-            rules={rules}
-            advanced={advanced}
-            pricing={pricing}
-            isValid={validation.valid}
-            validationErrors={validation.errors}
-            onStart={handleStart}
-            actionLabel={actionLabel}
-            actionLoading={actionLoading}
-            notice={notice}
-          />
-        </div>
+        {instantAvailable && accountPanel !== null && (
+          <div hidden={!instantSelected}>
+            <InstantAccountsSection {...instant} />
+          </div>
+        )}
       </div>
-
     </div>
   );
 }

@@ -3,6 +3,7 @@ import {
   Activity, BarChart3, ChevronRight, Gauge, LayoutDashboard, LifeBuoy, LogOut, Menu, RefreshCw, Search, Settings2, ShieldAlert, Users, WalletCards, X
 } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
+import { fundedAccountReference } from "../../utils/fundedAccountReference.js";
 import LaunchReadinessPanel from "./LaunchReadinessPanel.jsx";
 import InstantWithdrawalReview from "./InstantWithdrawalReview.jsx";
 import InstantRewardRiskReview, { InstantScalingReview } from "./InstantRewardRiskReview.jsx";
@@ -992,7 +993,7 @@ export default function AdminDashboard() {
           <DataTable rows={data?.recentActivity || []} columns={[
             { key: "event", label: "Activity", render: row => ACTIVITY_LABELS[row.event] || humanize(row.event) },
             { key: "email", label: "Customer", render: row => row.email || "—" },
-            { key: "accountId", label: "Account", render: row => row.accountId || "—" },
+            { key: "accountId", label: "Account", render: row => fundedAccountReference(row) },
             { key: "occurredAt", label: "When", render: row => dateTime(row.occurredAt) },
           ]} empty="No recent funnel activity recorded." />
           <p className="text-xs text-zinc-500">Latest tracked events; payment and account records remain authoritative for sales and activation state.</p>
@@ -1008,7 +1009,7 @@ export default function AdminDashboard() {
           </section>
           <section><h3 className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-zinc-500">Recent accounts</h3>
             <DataTable rows={data?.recentAccounts || []} onRow={openAccountDetail} columns={[
-              { key: "accountId", label: "Account" }, { key: "accountSize", label: "Size", render: r => money(r.accountSize, "USD") },
+              { key: "accountId", label: "Account", render: row => fundedAccountReference(row) }, { key: "accountSize", label: "Size", render: r => money(r.accountSize, "USD") },
               { key: "accountMode", label: "Type" }, { key: "status", label: "Status", render: r => <Badge>{r.status}</Badge> },
             ]} />
           </section>
@@ -1030,7 +1031,7 @@ export default function AdminDashboard() {
   ]} /><Pagination pagination={data?.pagination} onPage={goToListPage} pageSize={listLimit} onPageSize={size => { setListLimit(size); setListPage(1); }} /></div>;
 
   const challengeColumns = [
-    { key: "accountId", label: "Account" },
+    { key: "accountId", label: "Account", render: row => fundedAccountReference(row) },
     { key: "customerId", label: "Customer" },
     { key: "accountSize", label: "Size", render: r => money(r.accountSize, "USD") },
     { key: "challengeType", label: "Type" },
@@ -1102,7 +1103,11 @@ export default function AdminDashboard() {
           empty="No matching executions."
           columns={[
             { key: "executedAt", label: "Executed", render: r => dateTime(r.executedAt) },
-            { key: "account", label: "Account", render: r => r.account?.externalRef || r.account?.accountCode || "—" },
+            { key: "account", label: "Account", render: r => fundedAccountReference({
+              accountId: r.account?.externalRef || r.account?.accountCode,
+              platformAccountCode: r.account?.accountCode,
+              accountMode: r.account?.commercialProduct === "ACG_INSTANT" ? "INSTANT" : undefined,
+            }) },
             { key: "accountType", label: "Type", render: r => r.account?.accountType || "—" },
             { key: "symbol", label: "Symbol" },
             { key: "side", label: "Side", render: r => <Badge>{r.side}</Badge> },
@@ -1535,6 +1540,8 @@ export default function AdminDashboard() {
   );
   const userDetail = selectedDetail?.customer;
   const accountDetail = selectedDetail?.account;
+  const customerAccounts = Array.isArray(selectedDetail?.accounts) ? selectedDetail.accounts : [];
+  const customerAccountsById = new Map(customerAccounts.map(account => [account.accountId, account]));
   const tradingDetail = selectedDetail?.trading;
   const breachDetail = accountDetail?.breach;
   const openPositions = tradingDetail?.openPositions?.items || [];
@@ -1708,7 +1715,9 @@ export default function AdminDashboard() {
                 <ul className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
                   {selectedDetail.instantTimeline.map(item => (
                     <li key={item._id} className="flex flex-wrap justify-between gap-2 py-2 text-xs">
-                      <span>{humanize(item.event)}{item.accountId && <small className="block text-zinc-400">{item.accountId}</small>}</span>
+                      <span>{humanize(item.event)}{item.accountId && <small className="block text-zinc-400">
+                        {fundedAccountReference(customerAccountsById.get(item.accountId) || item)}
+                      </small>}</span>
                       <time dateTime={item.occurredAt} className="text-zinc-400">{dateTime(item.occurredAt)}</time>
                     </li>
                   ))}
@@ -1737,7 +1746,7 @@ export default function AdminDashboard() {
         </>}
       </Inspector>}
 
-      {selected && ["challenges","trials","funded","breaches","risk","trades"].includes(page) && <Inspector title={selected.accountId} subtitle={`${selected.accountMode} · ${money(selected.accountSize,"USD")}`} onClose={() => {setSelected(null);setSelectedDetail(null);}}>
+      {selected && ["challenges","trials","funded","breaches","risk","trades"].includes(page) && <Inspector title={fundedAccountReference(accountDetail || selected)} subtitle={`${selected.accountMode} · ${money(selected.accountSize,"USD")}`} onClose={() => {setSelected(null);setSelectedDetail(null);}}>
         {!selectedDetail ? <Loading /> : selectedDetail.error ? <Empty title="Unable to load account" text={selectedDetail.error} /> : <>
           {returnCustomer && <button type="button" onClick={returnToCustomer} className="mb-4 flex items-center gap-2 text-xs font-medium text-zinc-300 hover:text-white">← Back to customer</button>}
           <div className="grid grid-cols-2 gap-2 sm:gap-3 sm:grid-cols-3"><Kpi label="Balance" value={money(accountDetail?.balance,"USD")} /><Kpi label="Equity" value={money(accountDetail?.equity,"USD")} /><Kpi label="Profit" value={signedMoney(currentProfit,"USD")} /></div>
@@ -1822,7 +1831,7 @@ export default function AdminDashboard() {
               {[
                 ["Customer", selectedDetail?.customer?.primaryEmail || accountDetail?.customerId],
                 ["Customer ID", accountDetail?.customerId],
-                ["Account ID", accountDetail?.accountId],
+                ["Account ID", accountDetail?.accountMode === "INSTANT" ? fundedAccountReference(accountDetail) : accountDetail?.accountId],
                 ["Platform account", accountDetail?.platformAccountId],
                 ["Platform code", accountDetail?.platformAccountCode],
                 ["Platform login", accountDetail?.platformLogin],

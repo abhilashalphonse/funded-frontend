@@ -54,7 +54,8 @@ export function accountTimelineLabel(account, now = Date.now()) {
       const when = dateLabel(account.trial?.cancelledAt);
       return when ? `Cancelled on ${when}` : "Cancelled";
     }
-    return "Closed";
+    const when = dateLabel(account.closedAt);
+    return when ? `Closed on ${when}` : "Closed";
   }
 
   if (status === "EXPIRED") {

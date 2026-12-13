@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../../AuthContext.jsx";
 import { rewardReviewReasons, withdrawalUsd } from "./instantWithdrawalPresentation.js";
 import { RewardBreakdown } from "./InstantRewardClaim.jsx";
+import InstantGuaranteeStatus from "./InstantGuaranteeStatus.jsx";
 
 const endpoint = (import.meta.env.VITE_API_URL || "") + "/api/instant/rewards/accounts/";
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
@@ -104,7 +105,23 @@ function claimStatus(claim) {
   return "Processing";
 }
 
-export default function InstantAccountJourney({ account, onOpenPayouts, showClaims = false, refreshKey, request }) {
+function rewardNextAction(progress, { waiting, available, goal, restricted }) {
+  if (restricted || progress.blocked) return "You can still withdraw settled ACG Rewards and track your existing claims.";
+  if (!progress.rewardIntakeOpen) return "New reward requests are paused. You can still view your history.";
+  if (waiting) return "Your first reward window opens " + dateLabel(progress.opensAt) + ".";
+  if (progress.rewardEvidenceStatus === "CALENDAR_REVIEW") return "Your reward needs a calendar evidence review before you can request it.";
+  if (progress.hasOpenPositions) return "Close open positions before requesting a reward.";
+  if (progress.pendingSettlement) return "Your reward is awaiting settlement confirmation.";
+  if (available != null && goal != null && BigInt(available) < BigInt(goal)) {
+    return withdrawalUsd((BigInt(goal) - BigInt(available)).toString()) + " more eligible profit is needed for this reward window.";
+  }
+  if (progress.remainingCycleCapCents === "0") return "Your cycle allowance is used. The next cycle opens " + dateLabel(progress.closesAt) + ".";
+  if (progress.claimable?.grossCents === "0") return "There is no claimable reward at the current profit, cycle and drawdown limits.";
+  if (!progress.claimable) return "Waiting for a verified claimable amount from ACG Trader.";
+  return null;
+}
+
+export default function InstantAccountJourney({ account, onOpenPayouts, showClaims = false, refreshKey, request, onDailyPauseChange, renderClaim }) {
   const { getAccessToken } = useAuth();
   const accountId = account.accountId;
   const [result, setResult] = useState(null);
@@ -123,7 +140,7 @@ export default function InstantAccountJourney({ account, onOpenPayouts, showClai
       try {
         const token = await getAccessToken();
         if (!token || controller.signal.aborted) return;
-        const response = await fetch(endpoint + encodeURIComponent(accountId), {
+        const response = await fetch(endpoint + encodeURIComponent(accountId) + (showClaims ? "?claimable=1" : ""), {
           cache: "no-store", signal: controller.signal, headers: { Authorization: "Bearer " + token },
         });
         const payload = await response.json();
@@ -137,7 +154,7 @@ export default function InstantAccountJourney({ account, onOpenPayouts, showClai
     }
     void read();
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [accountId, getAccessToken, reload, refreshKey]);
+  }, [accountId, getAccessToken, reload, refreshKey, showClaims]);
 
   const waiting = progress?.access === "WAITING";
   const nextRegular = progress?.access === "REGULAR" ? progress.closesAt
@@ -145,9 +162,17 @@ export default function InstantAccountJourney({ account, onOpenPayouts, showClai
   const goal = waiting ? progress.onDemandMinimumCents : progress?.minimumEligibleProfitCents;
   const available = progress?.eligibleAvailableCents;
   const achieved = goal && available != null ? Math.min(Number(available), Number(goal)) : null;
+  const nextAction = showClaims && progress ? rewardNextAction(progress, { waiting, available, goal, restricted }) : null;
   const risk = progress?.risk;
   const paused = risk?.pausedRiskDayKey && risk.pausedRiskDayKey === risk.riskDayKey;
   const currentRisk = risk?.resolved && risk.riskDayKey === new Date().toISOString().slice(0, 10);
+  const pausedDayKey = paused && !restricted && !progress?.blocked ? risk.riskDayKey : null;
+
+  useEffect(() => {
+    if (!onDailyPauseChange) return undefined;
+    onDailyPauseChange(pausedDayKey ? { accountId, riskDayKey: pausedDayKey } : null);
+    return () => onDailyPauseChange(null);
+  }, [accountId, pausedDayKey, onDailyPauseChange]);
 
   async function reviewQuote(claimId, expectedProjectionDigest) {
     setBusy(true);
@@ -166,15 +191,26 @@ export default function InstantAccountJourney({ account, onOpenPayouts, showClai
   return (
     <section className="space-y-4 rounded-xl border border-white/10 bg-[#080808] p-4 text-white sm:p-5" aria-label="Instant reward objectives">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold">Reward objectives</h2>
+        <h2 className={showClaims ? "text-lg font-semibold" : "text-sm font-semibold"}>{showClaims ? "Reward eligibility" : "Reward objectives"}</h2>
         <button type="button" className="min-h-9 rounded-lg border border-white/10 px-3 text-xs" onClick={() => setReload(value => value + 1)}>Refresh objectives</button>
       </header>
-      {(restricted || progress?.blocked) && <p className="text-sm text-amber-200">This account is restricted. You can still view your history, track pending claims and withdraw settled ACG Rewards.</p>}
+      {!showClaims && (restricted || progress?.blocked) && <p className="text-sm text-amber-200">This account is restricted. You can still view your history, track pending claims and withdraw settled ACG Rewards.</p>}
       {error && <p className="text-sm text-zinc-400">Reward objectives are temporarily unavailable. Your ACG Rewards wallet is still available in Payouts.</p>}
-      {progress?.rewardEvidenceStatus === "CALENDAR_REVIEW" && <p role="status" className="text-sm text-amber-200">This reward needs calendar evidence review. Trading and withdrawals from your settled ACG Rewards wallet remain available under the usual account rules.</p>}
+      {!showClaims && progress?.rewardEvidenceStatus === "CALENDAR_REVIEW" && <p role="status" className="text-sm text-amber-200">This reward needs calendar evidence review. Trading and withdrawals from your settled ACG Rewards wallet remain available under the usual account rules.</p>}
       {!progress && !error && <p className="text-sm text-zinc-400" role="status">Loading reward objectives…</p>}
       {progress && (
         <>
+          {showClaims && (
+            <>
+              {nextAction &&
+                <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                  <h3 className="text-xs font-medium text-zinc-400">Next action</h3>
+                  <p className="mt-1 text-sm font-medium">{nextAction}</p>
+                </div>}
+              {renderClaim?.(progress)}
+              <InstantGuaranteeStatus payout={progress.coveredPayout} serverNow={progress.serverNow} />
+            </>
+          )}
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             {!progress.blocked && (
               <>
@@ -190,9 +226,11 @@ export default function InstantAccountJourney({ account, onOpenPayouts, showClai
             <Stat label="90% progression">{Math.min(progress.qualifyingSettledCycles, 2)} of 2 reward cycles settled</Stat>
           </dl>
           {achieved !== null && <progress className="h-1 w-full accent-white" value={achieved} max={Number(goal)} aria-label="Eligible realised profit toward reward" />}
-          {achieved !== null && achieved < Number(goal) && <p className="text-xs text-zinc-400">{withdrawalUsd((BigInt(goal) - BigInt(available)).toString())} remaining toward the profit requirement.</p>}
-          {progress.pendingSettlement && <p role="status" className="text-sm text-amber-200">Your reward is awaiting settlement confirmation.</p>}
-          {progress.hasOpenPositions && !progress.blocked && <p className="text-xs text-zinc-400">Close open positions before requesting settlement.</p>}
+          {(!showClaims || waiting) && achieved !== null && achieved < Number(goal) && <p className="text-xs text-zinc-400">{withdrawalUsd((BigInt(goal) - BigInt(available)).toString())} remaining toward the profit requirement.</p>}
+          {showClaims && progress.rewardShareBps === 8000 && progress.qualifyingSettledCycles >= 2 &&
+            <p className="text-xs text-zinc-400">Your 90% share applies from the next reward cycle. This cycle keeps its current share.</p>}
+          {!showClaims && progress.pendingSettlement && <p role="status" className="text-sm text-amber-200">Your reward is awaiting settlement confirmation.</p>}
+          {!showClaims && progress.hasOpenPositions && !progress.blocked && <p className="text-xs text-zinc-400">Close open positions before requesting settlement.</p>}
           {showClaims && progress.claims.length > 0 && (
             <div className="border-t border-white/10 pt-3">
               <h3 className="text-sm font-medium">Reward claim history</h3>

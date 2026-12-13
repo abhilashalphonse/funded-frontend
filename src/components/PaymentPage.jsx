@@ -1,8 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { Loader2, ChevronLeft, Lock, Mail, Check, AlertCircle, Bitcoin, QrCode, LogIn } from "lucide-react";
+import { Loader2, ChevronLeft, Lock, Mail, Check, AlertCircle, Bitcoin, QrCode, LogIn, Wallet } from "lucide-react";
 import logo from "../assets/ACG.png";
 import { useAuth } from "../AuthContext.jsx";
+import useInstantCheckout, { instantLiveCheckout } from "./useInstantCheckout.js";
+import { getInstantPreview, instantCheckoutEnabled } from "../utils/instantPreview.js";
 import { getAnalyticsSessionId, getAttribution, trackEvent } from "../utils/analytics.js";
 import { checkoutPriceMatches, isRefreshableCheckoutError, validCheckoutQuote } from "../utils/checkoutQuote.js";
 
@@ -32,6 +34,23 @@ function CheckoutHeader({ onSignIn, userEmail = "" }) {
   );
 }
 
+function CheckoutCard({ children }) {
+  return <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-white/[0.08] bg-[#0A0C12] p-6 sm:p-7">{children}</motion.div>;
+}
+
+function TraderPlatform() {
+  return <div className="mt-6 flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3">
+    <span className="h-2 w-2 rounded-full bg-emerald-500" />
+    <div><div className="text-sm font-semibold text-white">ACG Trader</div><div className="text-xs text-zinc-500">ACG trading platform</div></div>
+  </div>;
+}
+
+function OrderTotal({ children }) {
+  return <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-3">
+    <span className="font-semibold text-white">Total</span><span className="text-2xl font-semibold text-white">{children}</span>
+  </div>;
+}
+
 function ChallengeSummary({ plan }) {
   const definition = plan.challengeDefinition;
   const rules = definition?.rules || {};
@@ -39,15 +58,12 @@ function ChallengeSummary({ plan }) {
   const total = plan.pricingPreview?.finalPrice ?? 0;
 
   return (
-    <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-white/[0.08] bg-[#0A0C12] p-6 sm:p-7">
+    <CheckoutCard>
       <div className="mb-3 text-[11px] uppercase tracking-widest text-zinc-500">Your Challenge</div>
       <div className="text-4xl font-semibold tracking-tight text-white">{formatAccountSize(definition.accountSize)}</div>
       <div className="mt-1 text-sm text-zinc-400">{isTwoStep ? "2-Step Challenge" : "1-Step Challenge"}</div>
 
-      <div className="mt-6 flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 py-3">
-        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-        <div><div className="text-sm font-semibold text-white">ACG Trader</div><div className="text-xs text-zinc-500">ACG trading platform</div></div>
-      </div>
+      <TraderPlatform />
 
       <div className="mt-6 border-t border-white/[0.06] pt-5">
         <div className="mb-1 text-[11px] uppercase tracking-widest text-zinc-500">Challenge Objectives</div>
@@ -63,9 +79,9 @@ function ChallengeSummary({ plan }) {
 
       <div className="mt-6 border-t border-white/[0.06] pt-5">
         <div className="flex items-center justify-between text-sm text-zinc-400"><span>Challenge</span><span className="text-white">{formatMoney(total, plan.pricingPreview?.currency === "USD" ? { symbol: "$" } : plan.currency)}</span></div>
-        <div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-3"><span className="font-semibold text-white">Total</span><span className="text-2xl font-semibold text-white">{formatMoney(total, { symbol: "$" })}</span></div>
+        <OrderTotal>{formatMoney(total)}</OrderTotal>
       </div>
-    </motion.div>
+    </CheckoutCard>
   );
 }
 
@@ -73,47 +89,45 @@ function Row({ label, value }) {
   return <div className="flex items-center justify-between border-b border-white/[0.05] py-2.5 last:border-0"><span className="text-xs text-zinc-500">{label}</span><span className="text-sm font-medium text-white">{value}</span></div>;
 }
 
-function EmailField({ email, onChange, locked = false }) {
+function EmailField({ email, onChange, locked = false, product = "This challenge" }) {
   return <div className="space-y-1.5">
     <label className="text-[11px] uppercase tracking-widest text-zinc-500" htmlFor="checkout-email">Email</label>
     <div className="relative"><Mail className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-600" />
       <input id="checkout-email" type="email" autoComplete="email" value={email} onChange={(e) => onChange(e.target.value)} readOnly={locked} placeholder="you@example.com" className="w-full rounded-lg border border-white/[0.09] bg-white/[0.02] py-2.5 pl-10 pr-3.5 text-[13.5px] text-white outline-none placeholder:text-zinc-600 focus:border-white/30 read-only:cursor-default read-only:text-zinc-400" />
     </div>
-    <p className="text-[11px] text-zinc-600">{locked ? "This challenge will be linked to your signed-in account." : "Use the email you want to use for your ACG account."}</p>
+    <p className="text-[11px] text-zinc-600">{locked ? `${product} will be linked to your signed-in account.` : "Use the email you want to use for your ACG account."}</p>
   </div>;
 }
 
-function PaymentMethodSelector({ method, onChange, upiDisabled = false }) {
-  const methods = [
+function PaymentMethodSelector({ method, onChange, upiDisabled = false, methods = [
     { id: "UPI", label: "UPI", icon: QrCode, disabled: upiDisabled },
     { id: "CRYPTO", label: "Crypto", icon: Bitcoin, disabled: false },
-  ];
+  ] }) {
   return (
-    <div className="grid grid-cols-2 gap-2" aria-label="Payment methods">
+    <div className={`grid gap-2 ${methods.length > 1 ? "grid-cols-2" : "grid-cols-1"}`} role="group" aria-label="Payment methods">
       {methods.map((item) => {
         const active = method === item.id;
         const Icon = item.icon;
+        const Option = onChange ? "button" : "div";
         return (
-          <button
+          <Option
             key={item.id}
-            type="button"
-            disabled={item.disabled}
-            onClick={() => onChange(item.id)}
+            {...(onChange && { type: "button", disabled: item.disabled, onClick: () => onChange(item.id), "aria-pressed": active })}
             className={`flex min-h-12 items-center justify-between rounded-lg border px-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${active ? "border-white bg-white text-black" : "border-white/[0.09] bg-white/[0.01] text-zinc-400 hover:text-white"}`}
           >
             <span className="flex items-center gap-2 text-xs font-semibold">
               <Icon className="h-4 w-4" />
               {item.label}
             </span>
-            {active && <Check className="h-3.5 w-3.5" />}
-          </button>
+            {active && <Check aria-hidden="true" className="h-3.5 w-3.5" />}
+          </Option>
         );
       })}
     </div>
   );
 }
 
-function UpiPaymentPanel({ quote, loading, error }) {
+function UpiPaymentPanel({ quote, loading, error, product = "challenge" }) {
   return (
     <div className="rounded-lg border border-white/[0.09] bg-white/[0.015] p-5">
       <div className="mb-3 flex items-center gap-2 text-[11px] uppercase tracking-widest text-zinc-500"><QrCode className="h-4 w-4" /> UPI Payment</div>
@@ -133,7 +147,7 @@ function UpiPaymentPanel({ quote, loading, error }) {
       </div>
       {error
         ? <p className="mt-4 text-xs leading-relaxed text-amber-400">{error}</p>
-        : <p className="mt-4 text-xs leading-relaxed text-zinc-500">Your challenge is priced in USD. The INR amount shown above is calculated securely by the server.</p>}
+        : <p className="mt-4 text-xs leading-relaxed text-zinc-500">Your {product} is priced in USD. The INR amount shown above is calculated securely by the server.</p>}
     </div>
   );
 }
@@ -152,11 +166,33 @@ function CryptoPaymentPanel({ method, onMethodChange }) {
   </div>;
 }
 
-function Terms({ checked, onChange }) {
+function Terms({ checked, onChange, children }) {
   return <label className="flex cursor-pointer items-start gap-2.5 text-xs text-zinc-500">
     <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 accent-white" />
-    <span>I agree to the <span className="text-zinc-300">Terms & Conditions</span> and <span className="text-zinc-300">Refund Policy</span>.</span>
+    {children || <span>I agree to the <span className="text-zinc-300">Terms & Conditions</span> and <span className="text-zinc-300">Refund Policy</span>.</span>}
   </label>;
+}
+
+function PaymentButton({ children, ...props }) {
+  return <button type="button" className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-white px-3 py-2 text-[13.5px] font-semibold uppercase tracking-wide text-black hover:bg-neutral-200 disabled:opacity-40" {...props}>{children}</button>;
+}
+
+function PaymentStatusCard({ title, message, tone, children }) {
+  const Icon = tone === "success" ? Check : tone === "warning" ? AlertCircle : Loader2;
+  const border = tone === "success" ? "border-emerald-500/20" : tone === "warning" ? "border-amber-500/20" : "border-white/[0.08]";
+  const iconColor = tone === "success" ? "text-emerald-400" : tone === "warning" ? "text-amber-400" : "animate-spin text-white";
+  return <div className={"rounded-2xl border bg-[#0A0C12] p-6 sm:p-7 " + border}>
+    <Icon aria-hidden="true" className={"mb-3 h-6 w-6 " + iconColor} />
+    <h2 className="text-xl font-semibold text-white">{title}</h2>
+    <p role="status" className="mt-2 text-sm text-zinc-400">{message}</p>
+    {children}
+  </div>;
+}
+
+function openUpiPaymentWindow() {
+  const paymentWindow = window.open("about:blank", "_blank");
+  if (paymentWindow) paymentWindow.opener = null;
+  return paymentWindow;
 }
 
 function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSignIn, getAccessToken, isAuthenticated = false, onDashboard, onSetupAccount, onPriceChanged }) {
@@ -312,12 +348,11 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
       setUpiQuoteRevision(value => value + 1);
       return;
     }
-    const paymentWindow = isUpi ? window.open("about:blank", "_blank") : null;
+    const paymentWindow = isUpi ? openUpiPaymentWindow() : null;
     if (isUpi && !paymentWindow) {
       setNotice("Your browser blocked the secure payment window. Allow pop-ups for ACG Funded and try again.");
       return;
     }
-    if (paymentWindow) paymentWindow.opener = null;
 
     setStatus(STATUS.PROCESSING);
     setNotice("");
@@ -389,10 +424,7 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
 
   if (status === STATUS.ACTIVE) {
     const program = definition?.step === "2step" ? "2-Step Challenge" : "1-Step Challenge";
-    return <div className="rounded-2xl border border-emerald-500/20 bg-[#0A0C12] p-7">
-      <Check className="mb-3 h-6 w-6 text-emerald-400" />
-      <h2 className="text-xl font-semibold text-white">Challenge active</h2>
-      <p className="mt-2 text-sm text-zinc-400">{formatAccountSize(definition?.accountSize)} · {program}</p>
+    return <PaymentStatusCard tone="success" title="Challenge active" message={`${formatAccountSize(definition?.accountSize)} · ${program}`}>
       <div className="mt-5 rounded-lg border border-white/[0.07] bg-black/20 px-4 py-3 text-sm">
         <div className="flex justify-between gap-4"><span className="text-zinc-600">Account</span><span className="font-mono font-semibold text-white">{activatedAccountId || "Ready"}</span></div>
         <div className="mt-2 flex justify-between gap-4"><span className="text-zinc-600">Platform</span><span className="font-semibold text-white">ACG Trader</span></div>
@@ -407,18 +439,18 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
             <p className="mt-4 text-sm leading-6 text-zinc-500">Your purchase is secured to <span className="text-zinc-300">{email}</span>. Set up your ACG Funded account with this email to access your Challenge.</p>
             <button type="button" onClick={() => onSetupAccount?.(email, activatedAccountId)} className="mt-5 w-full rounded-lg bg-white px-4 py-3 text-sm font-semibold text-black">Set Up My Account</button>
           </>}
-    </div>;
+    </PaymentStatusCard>;
   }
 
   if (status === STATUS.ACTIVATING) {
-    return <div className="rounded-2xl border border-white/[0.08] bg-[#0A0C12] p-7"><Loader2 className="mb-3 h-6 w-6 animate-spin text-white" /><h2 className="text-xl font-semibold text-white">Activating challenge</h2><p className="mt-2 text-sm text-zinc-500">Payment is confirmed. We're provisioning your ACG Trader account now.</p></div>;
+    return <PaymentStatusCard title="Activating challenge" message="Payment is confirmed. We're provisioning your ACG Trader account now." />;
   }
 
   if (status === STATUS.ACTIVATION_FAILED) {
-    return <div className="rounded-2xl border border-amber-500/20 bg-[#0A0C12] p-7"><AlertCircle className="mb-3 h-6 w-6 text-amber-400" /><h2 className="text-xl font-semibold text-white">Payment confirmed</h2><p className="mt-2 text-sm text-zinc-500">Your payment is safe, but account activation did not complete. The backend will retry provisioning; if it persists, contact support with payment ID {paymentId}.</p></div>;
+    return <PaymentStatusCard tone="warning" title="Payment confirmed" message={"Your payment is safe, but account activation did not complete. The backend will retry provisioning; if it persists, contact support with payment ID " + paymentId + "."} />;
   }
 
-  return <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="rounded-2xl border border-white/[0.08] bg-[#0A0C12] p-6 sm:p-7">
+  return <CheckoutCard>
     <div className="mb-1 text-[11px] uppercase tracking-widest text-zinc-500">Payment</div>
     <p className="mb-6 text-xs text-zinc-500">Complete your payment to activate your challenge.</p>
     <div className="space-y-5">
@@ -436,13 +468,13 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
       )}
       <Terms checked={termsAccepted} onChange={setTermsAccepted} />
       {notice && <div className="flex items-start gap-2 rounded-md border border-white/[0.1] bg-white/[0.03] px-3 py-2.5 text-xs text-zinc-300"><AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" /><span>{notice}</span></div>}
-      <button type="button" onClick={createPayment} disabled={!canSubmit} className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-white text-[13.5px] font-semibold uppercase tracking-wide text-black hover:bg-neutral-200 disabled:opacity-40">
+      <PaymentButton onClick={createPayment} disabled={!canSubmit}>
         {status === STATUS.PROCESSING ? <><Loader2 className="h-4 w-4 animate-spin" /> Creating secure payment...</> : method === "UPI" ? `Pay ${formatINR(upiQuote?.providerAmount)} INR with UPI →` : `Pay ${formatMoney(amount, { symbol: "$" })} with ${method === "BTC" ? "BTC" : "USDT TRC20"} →`}
-      </button>
+      </PaymentButton>
       {paymentId && <p className="text-center text-[10px] text-zinc-700">Payment ID: {paymentId}</p>}
       <div className="space-y-1.5 text-xs text-zinc-500"><div className="flex items-center gap-1.5"><Lock className="h-3 w-3" /> Secure {method === "UPI" ? "UPI" : "crypto"} payment</div><div className="flex items-center gap-1.5"><Check className="h-3 w-3" /> Challenge activated after confirmation</div><div className="flex items-center gap-1.5"><Check className="h-3 w-3" /> ACG Trader access after activation</div></div>
     </div>
-  </motion.div>;
+  </CheckoutCard>;
 }
 
 function PaymentReturn({ onHome, onDashboard, onSetupAccount, isAuthenticated = false, email = "" }) {
@@ -538,7 +570,237 @@ function PaymentReturn({ onHome, onDashboard, onSetupAccount, isAuthenticated = 
   );
 }
 
-export default function PaymentPage({ plan, onBack = () => {}, onHome = () => {}, onDashboard = () => {}, onSetupAccount = () => {}, onSignIn = () => {} }) {
+function CheckoutLayout({ onBack, onSignIn, userEmail, instant = false, summary, payment }) {
+  return <main aria-label="Checkout" className="relative min-h-screen bg-[#05060A] font-sans text-zinc-300">
+    <div className="relative z-10 mx-auto w-full max-w-[1240px] px-5 sm:px-8">
+      <CheckoutHeader onSignIn={onSignIn} userEmail={userEmail} />
+      <div className="mb-8 sm:mb-10">
+        <button type="button" onClick={onBack} className="mb-5 flex min-h-8 items-center gap-1.5 text-[12.5px] text-neutral-500 hover:text-white">
+          <ChevronLeft className="h-3.5 w-3.5" /> {instant ? "Change Instant selection" : "Change challenge"}
+        </button>
+        <div className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">{instant ? "ACG Instant" : "Challenge Activation"}</div>
+        <h1 className="mt-3 text-[28px] font-semibold tracking-tight text-white sm:text-4xl">{instant ? "Complete your Instant order" : "Complete your challenge"}</h1>
+        <p className="mt-1.5 text-sm text-zinc-500">You're one step away from trading.</p>
+      </div>
+      <div className="grid grid-cols-1 gap-6 pb-20 lg:grid-cols-2">
+        <div className="order-2 min-w-0 lg:order-1">{summary}</div>
+        <div className="order-1 min-w-0 lg:order-2">{payment}</div>
+      </div>
+      <div className="pb-10 text-center text-[11px] text-zinc-600">ACG Funded · <a href="mailto:support@acgfunded.com" className="hover:text-zinc-400">Support</a></div>
+    </div>
+  </main>;
+}
+
+function InstantOrderSummary({ selection, quote, order, user }) {
+  if (!selection) return null;
+  const { allocation, accountCount } = selection;
+  const size = allocation.toLocaleString("en-US");
+  const approvedPricing = getInstantPreview(allocation, accountCount);
+  // Line-item amounts are safe to show only when they reconcile with the server quote.
+  // Recovery uses the amount captured on the existing order.
+  const showBreakdown = !order && quote?.priceUsdCents === approvedPricing.promoTotalCents;
+  const total = order?.amount ?? (quote ? quote.priceUsdCents / 100 : null);
+  const title = accountCount === 1 ? "$" + size + " Instant Account" : accountCount + " × $" + size + " Instant Accounts";
+  return <CheckoutCard>
+    <div className="mb-3 text-[11px] uppercase tracking-widest text-zinc-500">Order summary</div>
+    <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">{title}</h2>
+    <p className="mt-1 text-sm text-zinc-400">One-time fee{accountCount > 1 ? " · Independent trading accounts" : ""}</p>
+    <TraderPlatform />
+    <div className="mt-6 border-t border-white/[0.06] pt-5">
+      {showBreakdown && <>
+        <div className="text-[11px] uppercase tracking-widest text-zinc-500">Accounts</div>
+        {approvedPricing.quantityPrices.slice(0, accountCount).map(({ priceCents, discountPercent }, index) => (
+          <Row key={index} label={["1st account", "2nd account", "3rd account"][index] + (discountPercent ? " · " + discountPercent + "% off" : " · Launch price")} value={formatMoney(priceCents / 100)} />
+        ))}
+      </>}
+      {total !== null ? <OrderTotal>{formatMoney(total)}</OrderTotal> : <p className="text-sm text-zinc-400">{user ? "Your total appears when your quote is available." : "Sign in to confirm your total."}</p>}
+    </div>
+  </CheckoutCard>;
+}
+
+const instantUsdtMethod = { id: "USDT_TRX", label: "USDT · TRC20", icon: Wallet };
+const instantUpiMethod = { id: "UPI", label: "UPI · INR", icon: QrCode };
+
+function InstantPaymentInstructions({ instructions }) {
+  const [copied, setCopied] = useState("");
+  async function copy(label, value) {
+    try {
+      await navigator.clipboard.writeText(String(value));
+      setCopied(label + " copied.");
+    } catch {
+      setCopied("Select the value to copy it.");
+    }
+  }
+
+  return <div className="mt-4 space-y-3 rounded-lg border border-white/[0.09] bg-white/[0.015] p-4" aria-label="USDT payment instructions" role="group">
+    {!instantLiveCheckout && <p className="text-xs text-zinc-400">Sandbox payment instructions · no real funds</p>}
+    <dl className="space-y-2.5">
+      <div><dt className="text-xs text-zinc-400">Network</dt><dd className="text-sm font-medium text-white">USDT · TRON (TRC20)</dd></div>
+      <div><dt className="text-xs text-zinc-400">Exact amount</dt><dd className="text-sm font-medium tabular-nums text-white">{instructions.payAmount} USDT</dd></div>
+      <div><dt className="text-xs text-zinc-400">Deposit address</dt><dd className="break-all font-mono text-xs leading-5 text-white">{instructions.address}</dd></div>
+      {instructions.estimateExpiresAt && <div><dt className="text-xs text-zinc-400">Quote expiry</dt><dd className="text-sm">{new Date(instructions.estimateExpiresAt).toLocaleString()}</dd></div>}
+    </dl>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="min-h-10 rounded-md border border-white/15 px-3 text-xs" onClick={() => copy("Amount", instructions.payAmount)}>Copy amount</button>
+      <button type="button" className="min-h-10 rounded-md border border-white/15 px-3 text-xs" onClick={() => copy("Address", instructions.address)}>Copy address</button>
+    </div>
+    {copied && <p role="status" className="text-xs">{copied}</p>}
+  </div>;
+}
+
+function InstantPaymentStatus({ checkout, onDashboard }) {
+  const { order, sending, error, checkProvider, refreshOrder, completeCheckout } = checkout;
+  const active = order.status === "PAID" && order.activationStatus === "ACTIVE";
+  const paid = order.status === "PAID";
+  const isUpi = order.paymentMethod === "UPI";
+  const title = active ? (order.accountCount > 1 ? "Instant accounts active" : "Instant account active") : paid ? "Payment confirmed" : "Payment status";
+  const accountIds = order.accountIds?.length ? order.accountIds : [order.accountId].filter(Boolean);
+  let message = "Waiting for verified payment confirmation.";
+  let tone;
+  if (active) {
+    message = order.accountCount > 1 ? "Your Instant accounts are active." : "Your Instant account is active.";
+    tone = "success";
+  } else if (paid && order.activationStatus !== "FAILED") {
+    message = "Your ACG Trader account is being provisioned.";
+  } else if (paid) {
+    message = "Account activation requires a review. Contact support with the payment ID.";
+    tone = "warning";
+  } else if (order.status === "REFUNDED") {
+    message = "Your payment was refunded.";
+    tone = "warning";
+  } else if (order.status === "UNDERPAID") {
+    message = "NOWPayments reported a partial payment. Check the existing payment or contact support with the payment ID.";
+    tone = "warning";
+  } else if (order.status === "EXPIRED" || order.instructions?.expired) {
+    message = "This payment quote expired. Check the existing payment if you already sent it.";
+    tone = "warning";
+  } else if (order.status === "FAILED") {
+    message = (isUpi ? "Sunpay" : "NOWPayments") + " did not confirm this payment. Check the existing order before trying again.";
+    tone = "warning";
+  } else if (order.status === "CREATED") {
+    message = "Payment instructions are pending. Refresh this order or contact support with the payment ID.";
+  }
+
+  return <PaymentStatusCard title={title} message={message} tone={tone}>
+    <p className="mt-3 break-all text-xs text-zinc-500">Payment ID: {order.paymentId}</p>
+    {order.instructions?.address && <InstantPaymentInstructions instructions={order.instructions} />}
+    {isUpi && <div className="mt-4 space-y-3 rounded-lg border border-white/[0.09] bg-white/[0.015] p-4 text-sm">
+      <p className="font-medium text-white">Sunpay UPI · {formatINR(order.providerAmount)} INR</p>
+      {order.checkoutUrl && <>
+        <p className="text-xs text-zinc-400">Complete your payment in the secure Sunpay window. This page updates after Sunpay confirms it.</p>
+        <a href={order.checkoutUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-md border border-white/15 px-3 font-medium text-white">Open Sunpay checkout</a>
+      </>}
+    </div>}
+    {active && <div className="mt-5 space-y-2">
+      {accountIds.map((accountId, index) => (
+        <PaymentButton key={accountId} onClick={() => { completeCheckout(); onDashboard(accountId); }}>
+          {order.accountCount > 1 ? "Open Instant account " + (index + 1) : "Go to Dashboard"}
+        </PaymentButton>
+      ))}
+    </div>}
+    {!active && order.status !== "REFUNDED" && <button type="button" className="mt-4 min-h-10 rounded-md border border-white/15 px-3 text-sm disabled:opacity-40" onClick={order.canCheckProvider ? checkProvider : refreshOrder} disabled={sending}>
+      {sending ? "Checking NOWPayments…" : order.canCheckProvider ? "Check payment" : "Refresh order status"}
+    </button>}
+    {error && <p role="alert" className="mt-3 text-sm text-amber-300">{error}</p>}
+  </PaymentStatusCard>;
+}
+
+function InstantPaymentForm({ quote, email, sending, error, onSubmit, onRefreshQuote }) {
+  const [accepted, setAccepted] = useState(false);
+  const [method, setMethod] = useState(quote.paymentMethod);
+  const [notice, setNotice] = useState("");
+  const isUpi = method === "UPI";
+  const methods = quote.upiQuote ? [instantUpiMethod, instantUsdtMethod] : [instantUsdtMethod];
+  const confirmedPrice = isUpi ? formatINR(quote.upiQuote.providerAmount) + " INR" : formatMoney(quote.priceUsdCents / 100);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!accepted || sending) return;
+    if (isUpi && Date.now() >= Number(quote.upiQuote.expiresAt)) {
+      onRefreshQuote();
+      return;
+    }
+    const paymentWindow = isUpi ? openUpiPaymentWindow() : null;
+    if (isUpi && !paymentWindow) {
+      setNotice("Your browser blocked the secure payment window. Allow pop-ups for ACG Funded and try again.");
+      return;
+    }
+    setNotice("");
+    const order = await onSubmit(method);
+    if (!paymentWindow || paymentWindow.closed) return;
+    if (order?.checkoutUrl) paymentWindow.location.replace(order.checkoutUrl);
+    else paymentWindow.close();
+  }
+
+  return <CheckoutCard>
+    <div className="mb-1 text-[11px] uppercase tracking-widest text-zinc-500">Payment</div>
+    <p className="mb-6 text-xs text-zinc-500">Complete your payment to activate your Instant order.</p>
+    <form className="space-y-5" onSubmit={submit}>
+      <EmailField email={email} locked product="This Instant order" />
+      <PaymentMethodSelector method={method} methods={methods} onChange={quote.upiQuote ? next => {
+        if (sending || next === method) return;
+        setMethod(next);
+        setAccepted(false);
+        setNotice("");
+      } : undefined} />
+      {isUpi ? <UpiPaymentPanel quote={quote.upiQuote} product="Instant order" />
+        : <p className="text-xs text-zinc-400">Send USDT over TRON (TRC20). The secure payment instructions include the exact amount and deposit address.</p>}
+      {!instantLiveCheckout && <p className="text-xs text-zinc-400">Sandbox checkout · no real funds</p>}
+      <details className="rounded-lg border border-white/[0.09] bg-white/[0.015] p-4 text-sm">
+        <summary className="cursor-pointer font-medium text-zinc-200">Instant V5 customer terms</summary>
+        <div tabIndex={0} aria-label="Instant V5 customer terms document" className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap break-words text-xs leading-6 text-zinc-300">{quote.termsDocument}</div>
+      </details>
+      <Terms checked={accepted} onChange={setAccepted}>
+        <span>I accept the <span className="text-zinc-300">Instant V5 customer terms</span> and confirm the {confirmedPrice} price.</span>
+      </Terms>
+      {(notice || error) && <p role="alert" className="text-sm text-amber-300">{notice || error}</p>}
+      <PaymentButton type="submit" disabled={!accepted || sending}>{sending
+        ? <><Loader2 className="h-4 w-4 animate-spin" /> Creating secure payment...</>
+        : "Pay " + confirmedPrice + (isUpi ? " with UPI →" : " with USDT TRC20 →")}</PaymentButton>
+      <div className="space-y-1.5 text-xs text-zinc-500">
+        <div className="flex items-center gap-1.5"><Lock className="h-3 w-3" /> Secure {isUpi ? "UPI payment with Sunpay" : "crypto payment"}</div>
+        <div className="flex items-center gap-1.5"><Check className="h-3 w-3" /> ACG Trader access after activation</div>
+      </div>
+    </form>
+  </CheckoutCard>;
+}
+
+function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard }) {
+  const checkout = useInstantCheckout(selection || {});
+  const { view, order } = checkout;
+  let payment;
+  if (!selection) {
+    payment = <CheckoutCard><p className="text-sm">Choose an Instant account size and quantity to continue.</p><div className="mt-4"><PaymentButton onClick={onBack}>Choose Instant accounts</PaymentButton></div></CheckoutCard>;
+  } else if (!instantCheckoutEnabled) {
+    payment = <CheckoutCard><p className="text-sm">Instant purchases are currently closed.</p></CheckoutCard>;
+  } else if (!user) {
+    payment = <CheckoutCard><h2 className="text-xl font-semibold text-white">Sign in to continue</h2><p className="mt-2 text-sm text-zinc-400">Sign in or create an ACG Funded account to complete your Instant order.</p><div className="mt-4"><PaymentButton onClick={onSignIn}>Sign in or create an account</PaymentButton></div></CheckoutCard>;
+  } else if (order) {
+    payment = <InstantPaymentStatus checkout={checkout} onDashboard={onDashboard} />;
+  } else if (view.quote) {
+    payment = <InstantPaymentForm key={[view.quote.termsDigest, view.quote.pricingVersion, view.quote.priceUsdCents, view.quote.upiQuote?.quoteToken].join(":")} quote={view.quote} email={user.email || ""} sending={checkout.sending} error={checkout.error} onSubmit={checkout.submit} onRefreshQuote={checkout.refreshQuote} />;
+  } else if (view.status === "error") {
+    payment = <CheckoutCard><p role="alert" className="text-sm">{view.message}</p><div className="mt-4"><PaymentButton onClick={checkout.refreshQuote}>Retry</PaymentButton></div></CheckoutCard>;
+  } else {
+    payment = <CheckoutCard><p role="status" className="text-sm">Checking your Instant quote…</p></CheckoutCard>;
+  }
+  return <CheckoutLayout
+    instant onBack={onBack} onSignIn={onSignIn} userEmail={user?.email || ""}
+    summary={<InstantOrderSummary selection={selection} quote={view.quote} order={order} user={user} />}
+    payment={payment}
+  />;
+}
+
+
+export default function PaymentPage({ instantSelection, ...props }) {
+  const { user } = useAuth();
+  if (instantSelection !== undefined) {
+    return <InstantCheckout key={JSON.stringify([user?.id, instantSelection])} selection={instantSelection} user={user} {...props} />;
+  }
+  return <ChallengeCheckout {...props} />;
+}
+
+function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashboard = () => {}, onSetupAccount = () => {}, onSignIn = () => {} }) {
   const { user, getAccessToken } = useAuth();
   const [email, setEmail] = useState(user?.email || "");
 
@@ -616,21 +878,12 @@ export default function PaymentPage({ plan, onBack = () => {}, onHome = () => {}
   if (!hasPlan) return null;
   if (returningPayment) return <PaymentReturn onHome={onHome} onDashboard={onDashboard} onSetupAccount={onSetupAccount} isAuthenticated={Boolean(user)} email={email || window.sessionStorage.getItem("acg:lastCheckoutEmail") || ""} />;
 
-  return <section className="relative min-h-screen bg-[#05060A] font-sans text-zinc-300">
-    <div className="relative z-10 mx-auto w-full max-w-[1240px] px-5 sm:px-8">
-      <CheckoutHeader onSignIn={onSignIn} userEmail={user?.email || ""} />
-      <div className="mb-8 sm:mb-10">
-        <button type="button" onClick={onBack} className="mb-5 flex items-center gap-1.5 text-[12.5px] text-neutral-500 hover:text-white"><ChevronLeft className="h-3.5 w-3.5" /> Change challenge</button>
-        <div className="text-[11px] uppercase tracking-[0.2em] text-zinc-500">Challenge Activation</div>
-        <h1 className="mt-3 text-[28px] font-semibold tracking-tight text-white sm:text-4xl">Complete your challenge</h1>
-        <p className="mt-1.5 text-sm text-zinc-500">You're one step away from trading.</p>
-      </div>
-      <div className="grid grid-cols-1 gap-6 pb-20 lg:grid-cols-2">
-        <div className="order-2 lg:order-1">
-          {authoritativeQuote ? <ChallengeSummary plan={verifiedPlan} /> : <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-400">Verifying challenge price...</div>}
-        </div>
-        <div className="order-1 lg:order-2">
-          {quoteLoading ? <p className="p-6 text-sm text-zinc-400">Checking current challenge price...</p>
+  return <CheckoutLayout
+    onBack={onBack}
+    onSignIn={onSignIn}
+    userEmail={user?.email || ""}
+    summary={authoritativeQuote ? <ChallengeSummary plan={verifiedPlan} /> : <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-400">Verifying challenge price...</div>}
+    payment={quoteLoading ? <p className="p-6 text-sm text-zinc-400">Checking current challenge price...</p>
             : quoteError ? <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-300">
                 <p>{quoteError}</p>
                 <div className="mt-4 flex gap-3">
@@ -649,9 +902,5 @@ export default function PaymentPage({ plan, onBack = () => {}, onHome = () => {}
               </div>
             : authoritativeQuote ? <PaymentSection plan={verifiedPlan} email={email} onEmailChange={setEmail} emailLocked={Boolean(user?.email)} onSignIn={onSignIn} getAccessToken={getAccessToken} isAuthenticated={Boolean(user)} onDashboard={onDashboard} onSetupAccount={onSetupAccount} onPriceChanged={refreshPrice} />
             : null}
-        </div>
-      </div>
-      <div className="pb-10 text-center text-[11px] text-zinc-600">ACG Funded · <a href="mailto:support@acgfunded.com" className="hover:text-zinc-400">Support</a></div>
-    </div>
-  </section>;
+  />;
 }

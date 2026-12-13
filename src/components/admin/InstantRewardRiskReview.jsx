@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { rewardReviewReasons, withdrawalUsd } from "../payouts/instantWithdrawalPresentation.js";
+import { fundedAccountReference } from "../../utils/fundedAccountReference.js";
 
 const endpoint = "/risk/instant-reviews";
 const statusLabels = {
@@ -70,7 +71,7 @@ export function InstantScalingReview({ adminFetch }) {
         const reason = reasons[row.stepId] ?? "";
         return (
           <div className="space-y-2 border-t border-white/10 pt-3" key={row.stepId}>
-            <p className="break-all text-sm font-medium">{row.accountId}</p>
+            <p className="text-sm font-medium">{fundedAccountReference(row)}</p>
             <p className="text-sm">{withdrawalUsd(row.fromAllocationUsd * 100)} → {withdrawalUsd(row.toAllocationUsd * 100)}</p>
             <p className="text-xs text-zinc-400">{withdrawalUsd(row.qualifyingCents)} gross settled · {row.qualifyingCycles.length} new cycles · Requested {time(row.requestedAt)}</p>
             {approved ? <p className="text-sm text-amber-200">Approved and awaiting Trader confirmation.</p> : (
@@ -150,7 +151,8 @@ export default function InstantRewardRiskReview({ adminFetch }) {
           evidenceReferences: references.split(/[\s,]+/).filter(Boolean),
         }),
       });
-      setDetail({ ...current, evidence: detail.evidence });
+      setDetail({ ...current, platformAccountCode: detail.platformAccountCode,
+        evidence: detail.evidence, evidenceAccountCodes: detail.evidenceAccountCodes });
       setRefresh(value => value + 1);
     } catch (failure) {
       setError(failure.message);
@@ -176,7 +178,7 @@ export default function InstantRewardRiskReview({ adminFetch }) {
             <li key={item.claimId}>
               <button type="button" className="flex w-full flex-wrap justify-between gap-2 p-3 text-left hover:bg-white/5"
                 disabled={busy} onClick={() => open(item.claimId)}>
-                <span>{item.accountId} · {withdrawalUsd(item.walletCreditCents)}</span>
+                <span>{fundedAccountReference(item)} · {withdrawalUsd(item.walletCreditCents)}</span>
                 <span className="text-xs text-zinc-400">{stateLabel(item)}{item.guaranteeDeadlineAt && " · Deadline " + time(item.guaranteeDeadlineAt)}</span>
               </button>
             </li>
@@ -186,7 +188,7 @@ export default function InstantRewardRiskReview({ adminFetch }) {
       {detail && (
         <div className="space-y-4 rounded-lg border border-white/10 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-semibold">Risk case · {detail.accountId}</h3>
+            <h3 className="text-sm font-semibold">Risk case · {fundedAccountReference(detail)}</h3>
             <span className="text-xs text-zinc-400">{stateLabel(detail)}</span>
             <button type="button" className={button} disabled={busy} onClick={() => open(detail.claimId)}>Reload case</button>
           </div>
@@ -198,7 +200,9 @@ export default function InstantRewardRiskReview({ adminFetch }) {
                 <ul className="max-h-48 divide-y divide-white/10 overflow-auto rounded-lg border border-white/10">
                   {evidence.candidates.map(item => (
                     <li key={item.subjectPosition.id + ":" + item.otherPosition.id} className="p-3 text-xs">
-                      <p className="font-medium">{item.symbol} · {item.otherAccountId}</p>
+                      <p className="font-medium">{item.symbol} · {fundedAccountReference({
+                        accountId: item.otherAccountId, platformAccountCode: detail.evidenceAccountCodes?.[item.otherAccountId],
+                      })}</p>
                       {[item.subjectPosition, item.otherPosition].map(position => (
                         <p key={position.id} className="break-all text-zinc-400">
                           {position.side} {position.initialVolume} · {time(position.openedAt)} to {time(position.closedAt)} · {position.id}

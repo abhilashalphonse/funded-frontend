@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
+import { fundedAccountReference } from "../../utils/fundedAccountReference.js";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
 const MAX_PAGES = 250;
@@ -396,7 +397,7 @@ export default function TradingCalendar({ account }) {
                 {monthLabel(cursor)}
               </h2>
               <p className="mt-1 text-[10px] text-[#5f5f5f]">
-                Realized activity for {account.accountId} · Day boundaries use {timezone}.
+                Realized activity for {fundedAccountReference(account)} · Day boundaries use {timezone}.
               </p>
             </div>
 

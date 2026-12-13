@@ -12,10 +12,11 @@ import LegalPage, { getLegalPage } from "./components/ui/LegalPage.jsx";
 import RulesPage from "./components/ui/RulesPage.jsx";
 import { captureAttribution, getAnalyticsSessionId, getAttribution, trackEvent } from "./utils/analytics.js";
 
-import { INSTANT_PREVIEW_TIERS, INSTANT_PREVIEW_QUANTITIES } from "./utils/instantPreview.js";
+import { INSTANT_PREVIEW_TIERS, INSTANT_PREVIEW_QUANTITIES, instantAccountsVisible } from "./utils/instantPreview.js";
 import { instantCertificateSessionKey, isInstantCertificateId } from "./components/payouts/instantWithdrawalPresentation.js";
 
 const instantSelectionKey = "acg:instantSelection";
+const instantCheckoutUrl = "/?checkout=instant";
 
 function pendingInstantAllocation() {
   function read(value, expires) {
@@ -92,6 +93,7 @@ function App() {
       const params = new URLSearchParams(window.location.search);
       if (params.has("payment")) return "payment";
       if (isAuthCallbackLocation()) return "auth-callback";
+      if (params.get("checkout") === "instant" && instantAccountsVisible) return "payment";
       if (params.get("postPurchase") === "claim") return "auth";
       if (params.get("postPurchase") === "dashboard") return "dashboard";
     }
@@ -114,7 +116,7 @@ function App() {
     if (typeof window === "undefined") return null;
     const stored = window.sessionStorage.getItem("acg:postAuthScreen");
     if (stored) return stored;
-    if (pendingInstantAllocation()) return "instant";
+    if (isAuthCallbackLocation() && pendingInstantAllocation()) return "instant";
     const intent = new URLSearchParams(window.location.search).get("postPurchase");
     return intent === "claim" ? "claim-purchase" : intent === "dashboard" ? "dashboard" : null;
   });
@@ -213,12 +215,16 @@ function App() {
     if (!user) return;
 
     if (postAuthScreen === "instant") {
-      setInstantResume(pendingInstant);
-      setPendingInstant(null);
       setPostAuthScreen(null);
       window.sessionStorage.removeItem("acg:postAuthScreen");
-      clearInstantSelection();
-      setScreen("homepage");
+      window.localStorage.removeItem(instantSelectionKey);
+      if (instantAccountsVisible && pendingInstant) {
+        window.sessionStorage.setItem(instantSelectionKey, `${pendingInstant.allocation}:${pendingInstant.accountCount}`);
+        window.history.replaceState({}, "", instantCheckoutUrl);
+        setScreen("payment");
+      } else {
+        setScreen("homepage");
+      }
       return;
     }
 
@@ -264,6 +270,14 @@ function App() {
   }, [user, pendingTrialIntent, pendingInstant, postAuthScreen, postPurchaseAccountId, selectedPlan, screen, handleOpenTrialBuilder, getAccessToken]);
 
   const handleAuthBack = () => {
+    if (postAuthScreen === "instant" && pendingInstant) {
+      setPostAuthScreen(null);
+      window.sessionStorage.removeItem("acg:postAuthScreen");
+      window.localStorage.removeItem(instantSelectionKey);
+      window.history.replaceState({}, "", instantCheckoutUrl);
+      setScreen("payment");
+      return;
+    }
     setPendingTrialIntent(false);
     setPostAuthScreen(null);
     if (typeof window !== "undefined") {
@@ -370,11 +384,30 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
     return <Auth onBack={handleAuthBack} initialView={pendingTrialIntent || postAuthScreen === "claim-purchase" ? "signup" : "login"} initialEmail={authEmailHint} lockInitialEmail={postAuthScreen === "claim-purchase"} />;
   }
 
+  const openDashboard = (accountId) => {
+    if (typeof accountId === "string" && accountId) setPostPurchaseAccountId(accountId);
+    setScreen("dashboard");
+  };
+  const checkoutParams = new URLSearchParams(window.location.search);
+  const isInstantCheckout = instantAccountsVisible && checkoutParams.get("checkout") === "instant" && !checkoutParams.has("payment");
+  const instant = instantAccountsVisible ? {
+    resumeAllocation: instantResume,
+    onResume: () => setInstantResume(null),
+    onCheckout: (allocation, accountCount) => {
+      setPendingInstant({ allocation, accountCount });
+      window.sessionStorage.setItem(instantSelectionKey, `${allocation}:${accountCount}`);
+      window.history.replaceState({}, "", instantCheckoutUrl);
+      setScreen("payment");
+      window.scrollTo(0, 0);
+    },
+  } : undefined;
+
   if (screen === "builder") {
     return (
       <BuildChallenge
         onSelectPlan={builderMode === "trial" ? handleStartTrial : handleSelectPlan}
         onBack={() => setScreen(user ? "dashboard" : "homepage")}
+        instant={builderMode === "paid" ? instant : undefined}
         actionLabel={builderMode === "trial" ? "Start Free Trial" : "Start Your Challenge"}
         actionLoading={builderMode === "trial" && trialCreating}
         notice={builderMode === "trial" ? trialError : ""}
@@ -386,7 +419,16 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
     return (
       <PaymentPage
         plan={selectedPlan}
+        instantSelection={isInstantCheckout ? pendingInstant : undefined}
         onBack={() => {
+          if (isInstantCheckout) {
+            setInstantResume(pendingInstant ?? { allocation: 5000, accountCount: 1 });
+            setPendingInstant(null);
+            clearInstantSelection();
+            window.history.replaceState({}, "", "/#instant-accounts");
+            setScreen("homepage");
+            return;
+          }
           window.history.replaceState({}, document.title, window.location.pathname);
           setBuilderMode("paid");
           setScreen("builder");
@@ -396,6 +438,10 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
           setScreen("homepage");
         }}
         onDashboard={(accountId = "") => {
+          if (isInstantCheckout) {
+            clearInstantSelection();
+            setPendingInstant(null);
+          }
           window.history.replaceState({}, document.title, window.location.pathname);
           if (accountId) {
             setPostPurchaseAccountId(accountId);
@@ -424,6 +470,14 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
           setScreen("auth");
         }}
         onSignIn={() => {
+          if (isInstantCheckout && pendingInstant) {
+            const { allocation, accountCount } = pendingInstant;
+            window.localStorage.setItem(instantSelectionKey, `${allocation}:${accountCount}:${Date.now() + 86_400_000}`);
+            window.sessionStorage.setItem("acg:postAuthScreen", "instant");
+            setPostAuthScreen("instant");
+            setScreen("auth");
+            return;
+          }
           window.history.replaceState({}, document.title, window.location.pathname);
           if (user) {
             setScreen("dashboard");
@@ -442,21 +496,8 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
   return (
     <Homepage
       onSignIn={() => setScreen("auth")}
-      instantResume={instantResume}
-      onInstantResume={() => setInstantResume(null)}
-      onInstantSignIn={(allocation, accountCount) => {
-        setPendingInstant({ allocation, accountCount });
-        const selection = allocation + ":" + accountCount;
-        window.sessionStorage.setItem(instantSelectionKey, selection);
-        window.localStorage.setItem(instantSelectionKey, selection + ":" + (Date.now() + 86_400_000));
-        window.sessionStorage.setItem("acg:postAuthScreen", "instant");
-        setPostAuthScreen("instant");
-        setScreen("auth");
-      }}
-      onDashboard={(accountId) => {
-        if (typeof accountId === "string" && accountId) setPostPurchaseAccountId(accountId);
-        setScreen("dashboard");
-      }}
+      instant={instant}
+      onDashboard={openDashboard}
       onGetStarted={() => {
         setBuilderMode("paid");
         setScreen("builder");

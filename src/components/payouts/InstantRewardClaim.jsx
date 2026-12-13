@@ -19,20 +19,25 @@ export function RewardBreakdown({ projection, creditCents }) {
     ["Remaining gross cycle allowance", projection.remainingCycleCapUsd],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-3 rounded-lg border border-white/10 p-3 sm:grid-cols-3">
-      {[...rows.map(([label, amount]) => [label, usd.format(Number(amount))]),
-        ["Reward share", projection.rewardShareBps / 100 + "%"],
-        ["Reward credit", withdrawalUsd(creditCents)]].map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-xs text-zinc-400">{label}</dt>
-          <dd className="mt-1 text-sm font-medium tabular-nums text-white">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <div className="rounded-xl border border-white/10 bg-white/[0.05] p-4">
+        <p className="text-xs font-medium text-zinc-300">Projected credit to ACG Rewards</p>
+        <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums sm:text-4xl" data-reward-credit>{withdrawalUsd(creditCents)}</p>
+      </div>
+      <dl className="grid grid-cols-2 gap-3 rounded-lg border border-white/10 p-3 sm:grid-cols-3">
+        {[...rows.map(([label, amount]) => [label, usd.format(Number(amount))]),
+          ["Reward share", projection.rewardShareBps / 100 + "%"]].map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs text-zinc-400">{label}</dt>
+            <dd className="mt-1 text-sm font-medium tabular-nums text-white">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }
 
-export default function InstantRewardClaim({ accountId, plans, intake, request, onConfirmed, savedWallet }) {
+export default function InstantRewardClaim({ accountId, plans, intake, request, onConfirmed, savedWallet, maximumGrossCents }) {
   const [amount, setAmount] = useState("");
   const [draft, setDraft] = useState(null);
   const [planId, setPlanId] = useState("");
@@ -44,6 +49,8 @@ export default function InstantRewardClaim({ accountId, plans, intake, request, 
   const [notice, setNotice] = useState("");
 
   const grossCents = withdrawalCents(amount);
+  const canRequest = BigInt(maximumGrossCents ?? "0") > 0n;
+  const exceedsMaximum = canRequest && BigInt(grossCents) > BigInt(maximumGrossCents);
   const matchingPlans = plans.filter(plan => plan.amountCents === draft?.walletCreditCents);
   const selectedPlan = matchingPlans.find(plan => plan.planId === planId) || matchingPlans[0];
   const destination = useSaved && savedWallet
@@ -106,19 +113,33 @@ export default function InstantRewardClaim({ accountId, plans, intake, request, 
     }
   }
 
+  if (!canRequest && !draft && !notice) return null;
+
   return (
-    <section className="space-y-3 rounded-xl border border-white/10 p-4" aria-labelledby="instant-reward-claim-title">
+    <section className="space-y-3 rounded-xl border border-white/10 bg-white/[0.03] p-4" aria-labelledby="instant-reward-claim-title">
       <h3 id="instant-reward-claim-title" className="text-sm font-semibold">Request an Instant reward</h3>
       {error && <p role="alert" className="text-sm text-rose-200">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
-      {!draft ? (
-        <form className="flex flex-wrap items-end gap-3" onSubmit={event => { event.preventDefault(); if (!busy && grossCents !== "0") void reviewReward(); }}>
-          <label className="min-w-0 flex-1 text-xs text-zinc-400">
-            Gross reward amount (USD)
-            <input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} className={field} disabled={busy} />
-          </label>
-          <button type="submit" className={button} disabled={busy || grossCents === "0"}>Review reward</button>
-        </form>
+      {!draft ? canRequest && (
+        <>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <p className="text-xs text-zinc-400">Maximum claimable <span className="text-zinc-500">(gross, before reward share)</span></p>
+            <strong className="text-xl tabular-nums" data-max-claim>{withdrawalUsd(maximumGrossCents)}</strong>
+          </div>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+            event.preventDefault();
+            if (!busy && grossCents !== "0" && !exceedsMaximum) void reviewReward();
+          }}>
+            <label className="basis-30 grow text-xs text-zinc-400">
+              Gross reward amount (USD)
+              <input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} className={field} disabled={busy} />
+            </label>
+            <button type="button" className="min-h-10 rounded-lg border border-white/10 px-3 text-sm text-white disabled:opacity-40"
+              disabled={busy} onClick={() => setAmount(withdrawalUsd(maximumGrossCents).replace(/[$,]/g, ""))}>Max</button>
+            <button type="submit" className={button} disabled={busy || grossCents === "0" || exceedsMaximum}>Review reward</button>
+          </form>
+          {exceedsMaximum && <p className="text-xs text-amber-200">Enter an amount up to {withdrawalUsd(maximumGrossCents)}.</p>}
+        </>
       ) : (
         <>
           <h4 className="text-sm font-medium">Review reward</h4>

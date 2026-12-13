@@ -12,6 +12,7 @@ import {
 import { useAuth } from "../../AuthContext"; 
 import { getAnalyticsSessionId, trackEvent } from "../../utils/analytics.js";
 import { accountTimelineLabel } from "../../utils/accountTimeline.js";
+import { fundedAccountReference } from "../../utils/fundedAccountReference.js";
 import Academy from "../academy/Academy.jsx";
 import CalendarWorkspace from "../calendar/CalendarWorkspace.jsx";
 import SavedPayoutDetails, { manualPayoutDetailsEnabled, useSavedPayoutDetails } from "../payouts/SavedPayoutDetails.jsx";
@@ -31,18 +32,19 @@ const pageDetails = {
   profile: { title: 'Settings', description: 'Profile, security and preferences' },
 };
 
-const PageHeader = ({ activeTab, activeChallenge, onOpenTrader, onStartTrial, onNewChallenge, onOpenPayouts, traderLaunching, trialChecking, launchError, loading = false }) => {
+const PageHeader = ({ activeTab, activeChallenge, onOpenTrader, onStartTrial, onNewChallenge, onOpenPayouts, onOpenTradeHistory, traderLaunching, trialChecking, launchError, instantDailyPause = false, loading = false }) => {
   const page = pageDetails[activeTab] || pageDetails.overview;
   const isOverview = activeTab === "overview";
   const tradable = isTradableAccount(activeChallenge);
   const terminal = isTerminalAccount(activeChallenge);
   const breached = String(activeChallenge?.status || "").toUpperCase() === "BREACHED";
+  const closedInstant = isClosedInstant(activeChallenge);
   const restrictedInstant = terminal && activeChallenge?.accountMode === "INSTANT" && !breached;
   const transitionLocked = isAccountTransitionLocked(activeChallenge);
   const isTrial = activeChallenge?.accountMode === "DEMO";
   const timelineLabel = accountTimelineLabel(activeChallenge);
   const accountLabel = getTraderAccountLabel(activeChallenge);
-  const statusLabel = formatAccountStatus(activeChallenge?.status);
+  const statusLabel = instantDailyPause ? "Daily loss pause" : formatAccountStatus(activeChallenge?.status);
 
   if (loading) {
     return (
@@ -72,13 +74,13 @@ const PageHeader = ({ activeTab, activeChallenge, onOpenTrader, onStartTrial, on
       <div className="min-w-0">
         <div className="mb-2 flex flex-wrap items-center gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1.5 text-[#9a9a9a]">
-            <span className={`h-1.5 w-1.5 rounded-full ${tradable ? "bg-emerald-400" : activeChallenge?.status === "BREACHED" ? "bg-rose-400" : "bg-zinc-600"}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${instantDailyPause ? "bg-amber-300" : tradable ? "bg-emerald-400" : activeChallenge?.status === "BREACHED" ? "bg-rose-400" : "bg-zinc-600"}`} />
             {activeChallenge ? accountLabel : "No account"}
           </span>
           {activeChallenge && (
             <>
               <span className="text-[#4f4f4f]">•</span>
-              <span className={activeChallenge.status === "BREACHED" ? "text-rose-400" : "text-[#6f6f6f]"}>{statusLabel}</span>
+              <span className={instantDailyPause ? "text-amber-200" : activeChallenge.status === "BREACHED" ? "text-rose-400" : "text-[#6f6f6f]"}>{statusLabel}</span>
               {activeChallenge.status !== "FUNDED" && activeChallenge.accountMode !== "INSTANT" && (
                 <>
                   <span className="text-[#4f4f4f]">•</span>
@@ -91,19 +93,22 @@ const PageHeader = ({ activeTab, activeChallenge, onOpenTrader, onStartTrial, on
           <span className="text-[#6f6f6f]">{timelineLabel}</span>
         </div>
         <h1 className="truncate text-[clamp(1.45rem,3.5vw,2rem)] font-semibold tracking-[-0.04em] text-white">
-          {activeChallenge?.accountId || "No active trading account"}
+          {customerAccountLabel(activeChallenge)}
         </h1>
         <p className="mt-1.5 text-[12px] text-[#737373]">
           {activeChallenge
             ? `${getAccountDescriptor(activeChallenge)} · ${money(activeChallenge.accountSize || 0)}`
             : "Start a challenge or free trial to begin trading."}
         </p>
+        {instantDailyPause && <p role="status" className="mt-3 rounded-lg border border-amber-400/25 bg-amber-400/10 px-3 py-2 text-sm leading-5 text-amber-100">
+          <strong>New trades paused until 00:00 UTC.</strong> You can still close or reduce open positions in ACG Trader.
+        </p>}
         {launchError && <p className="mt-2 text-[12px] text-red-400">{launchError}</p>}
       </div>
 
       <button
         type="button"
-        onClick={transitionLocked ? undefined : breached ? onOpenTrader : restrictedInstant ? onOpenPayouts : terminal ? (isTrial ? onStartTrial : onNewChallenge) : onOpenTrader}
+        onClick={transitionLocked ? undefined : breached ? onOpenTrader : closedInstant ? onOpenTradeHistory : restrictedInstant ? onOpenPayouts : terminal ? (isTrial ? onStartTrial : onNewChallenge) : onOpenTrader}
         disabled={loading || traderLaunching || trialChecking || transitionLocked}
         className="hidden h-9 shrink-0 items-center justify-center rounded-lg bg-white px-4 text-[12px] font-semibold text-black transition hover:bg-[#e8e8e8] disabled:cursor-wait disabled:opacity-50 sm:inline-flex"
       >
@@ -117,7 +122,7 @@ const PageHeader = ({ activeTab, activeChallenge, onOpenTrader, onStartTrial, on
                 ? "Preparing Phase 2…"
                 : isMasterReview(activeChallenge)
                   ? "Master Review"
-                  : breached
+                  : breached || closedInstant
                     ? "View Trade History"
                     : terminal
                       ? (restrictedInstant ? "View Payouts" : isTrial ? "Start New Trial" : "New Challenge")
@@ -175,11 +180,15 @@ const isTerminalAccount = (account) => {
   return false;
 };
 
+const isClosedInstant = account => account?.accountMode === "INSTANT" && account.status === "CLOSED";
+
 const isTradableAccount = (account) =>
   Boolean(
     account?.enabled
     && ["ACTIVE", "PHASE_2", "FUNDED"].includes(String(account.status || "").toUpperCase())
   );
+
+const customerAccountLabel = account => fundedAccountReference(account, "No active trading account");
 
 const getTraderAccountLabel = (account) => {
   if (!account) return "Trading Account";
@@ -228,7 +237,7 @@ const formatAccountStatus = (status) => {
   return labels[value] || value.replaceAll("_", " ");
 };
 
-const OverviewSection = ({ account, onStartTrial, onNewChallenge, onOpenAcademyLesson, onOpenPayouts }) => {
+const OverviewSection = ({ account, onStartTrial, onNewChallenge, onOpenAcademyLesson, onOpenPayouts, onDailyPauseChange }) => {
   if (!account) {
     return (
       <div className="grid min-h-[360px] place-items-center rounded-xl border border-white/[0.08] bg-[#080808] px-6 text-center">
@@ -253,8 +262,8 @@ const OverviewSection = ({ account, onStartTrial, onNewChallenge, onOpenAcademyL
   const floating = Number(account.floatingProfit || 0);
   const status = String(account.status || "").toUpperCase();
   const terminal = isTerminalAccount(account);
-  const isBreached = status === "BREACHED";
   const breach = account.breach || null;
+  const isBreached = status === "BREACHED" || (isClosedInstant(account) && Boolean(breach));
 
   const dailyStartEquity = Number(breach?.dailyStartEquity ?? account.dailyStartEquity ?? initial);
   const reconstructedDailyLoss = Math.max(0, dailyStartEquity - equity);
@@ -465,7 +474,7 @@ const OverviewSection = ({ account, onStartTrial, onNewChallenge, onOpenAcademyL
         </section>
       )}
 
-      {isInstant && <InstantAccountJourney account={account} onOpenPayouts={onOpenPayouts} />}
+      {isInstant && <InstantAccountJourney account={account} onOpenPayouts={onOpenPayouts} onDailyPauseChange={onDailyPauseChange} />}
       <section className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-white/[0.08] bg-[#080808] p-4 sm:p-5">
           <div className="flex items-center justify-between">
@@ -741,7 +750,7 @@ const ProfileSection = ({
           </div>
           <div>
             <h1 className="text-xl font-bold text-white tracking-tight">{userName}</h1>
-            <p className="text-xs text-gray-400 mt-0.5">Account: <span className="font-mono text-gray-300">{activeChallenge?.accountId || "No active trading account"}</span></p>
+            <p className="text-xs text-gray-400 mt-0.5">Account: <span className="font-mono text-gray-300">{customerAccountLabel(activeChallenge)}</span></p>
 
           </div>
         </div>
@@ -1077,6 +1086,7 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
   const [launchError, setLaunchError] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState(() => initialAccountId || (typeof window !== "undefined" ? window.sessionStorage.getItem("acg:postPurchaseAccountId") || "" : ""));
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [instantPause, setInstantPause] = useState(null);
   const [academyInitialLesson, setAcademyInitialLesson] = useState(null);
   const [tradingCredential, setTradingCredential] = useState(null);
   const [credentialLoading, setCredentialLoading] = useState(false);
@@ -1092,6 +1102,8 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
   const workspaceActiveAccount = !isClosedAccount(workspace?.activeChallenge) ? workspace?.activeChallenge : null;
   const defaultAccount = workspaceActiveAccount || workspace?.demos?.find(account => account.enabled && ["NEW", "ACTIVE", "PHASE_2"].includes(String(account.status || "").toUpperCase())) || availableAccounts[0] || null;
   const activeChallenge = availableAccounts.find(account => account.accountId === selectedAccountId) || defaultAccount;
+  const instantDailyPause = Boolean(instantPause && activeChallenge?.accountId === instantPause.accountId
+    && activeChallenge.status === "ACTIVE" && instantPause.riskDayKey === new Date().toISOString().slice(0, 10));
 
   useEffect(() => {
     if (!initialAccountId) return;
@@ -1382,6 +1394,7 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
     }
   };
 
+  const closedInstant = isClosedInstant(activeChallenge);
   const handlePrimaryAccountAction = () => {
     if (isAccountTransitionLocked(activeChallenge)) return;
     const breached = String(activeChallenge?.status || "").toUpperCase() === "BREACHED";
@@ -1392,7 +1405,8 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
     }
     if (isTerminalAccount(activeChallenge)) {
       setIsSidebarOpen(false);
-      if (activeChallenge?.accountMode === "INSTANT") setActiveTab("billing");
+      if (closedInstant) setActiveTab("calendar");
+      else if (activeChallenge?.accountMode === "INSTANT") setActiveTab("billing");
       else if (activeChallenge?.accountMode === "DEMO") onFreeTrial();
       else onNewChallenge();
       return;
@@ -1410,7 +1424,7 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
           ? "Preparing Phase 2…"
           : isMasterReview(activeChallenge)
             ? "Master Review"
-            : String(activeChallenge?.status || "").toUpperCase() === "BREACHED"
+            : String(activeChallenge?.status || "").toUpperCase() === "BREACHED" || closedInstant
               ? "View Trade History"
               : isTerminalAccount(activeChallenge)
                 ? (activeChallenge?.accountMode === "INSTANT" ? "View Payouts" : getAccountTypeKey(activeChallenge) === "TRIAL" ? "Start New Trial" : "New Challenge")
@@ -1423,6 +1437,7 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
       ? "Challenge passed. Trading is paused while your Master Account is reviewed."
       : String(activeChallenge?.status || "").toUpperCase() === "BREACHED"
         ? "Review this account in ACG Trader · read-only"
+        : closedInstant ? "Read-only trading records"
         : isTerminalAccount(activeChallenge)
           ? activeAccountType === "INSTANT" ? "Review claims and settled rewards" : activeAccountType === "TRIAL"
             ? "This trial is closed"
@@ -1445,7 +1460,7 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
 
     switch (activeTab) {
       case 'overview':
-        return <OverviewSection {...propsPayload} account={activeChallenge} onStartTrial={onFreeTrial} onNewChallenge={onNewChallenge} onOpenPayouts={() => setActiveTab("billing")} onOpenAcademyLesson={(lessonId) => { setAcademyInitialLesson(lessonId); setActiveTab("academy"); }} />;
+        return <OverviewSection {...propsPayload} account={activeChallenge} onDailyPauseChange={setInstantPause} onStartTrial={onFreeTrial} onNewChallenge={onNewChallenge} onOpenPayouts={() => setActiveTab("billing")} onOpenAcademyLesson={(lessonId) => { setAcademyInitialLesson(lessonId); setActiveTab("academy"); }} />;
       case 'analytics':
         return <AnalyticsSection account={activeChallenge} />;
       case 'calendar':        return <CalendarWorkspace account={activeChallenge} />;
@@ -1608,13 +1623,13 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
               >
                 <div className="min-w-0">
                   <p className="truncate text-[12px] font-semibold text-white">
-                    {workspaceLoading ? "Loading account…" : activeChallenge?.accountId || "No active account"}
+                    {workspaceLoading ? "Loading account…" : activeChallenge ? customerAccountLabel(activeChallenge) : "No active account"}
                   </p>
                   <p className="mt-0.5 truncate text-[10px] text-[#666]">
                     {workspaceLoading
                       ? "Syncing your trading workspace"
                       : activeChallenge
-                        ? `${money(activeChallenge.accountSize || 0)} · ${getTraderAccountLabel(activeChallenge)} · ${formatAccountStatus(activeChallenge.status)}`
+                        ? `${money(activeChallenge.accountSize || 0)} · ${getTraderAccountLabel(activeChallenge)} · ${instantDailyPause ? "Daily loss pause" : formatAccountStatus(activeChallenge.status)}`
                         : "Choose or create an account"}
                   </p>
                 </div>
@@ -1636,7 +1651,7 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
                         className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left ${selected ? "bg-white/[0.07]" : "hover:bg-white/[0.04]"}`}
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-[11px] font-medium text-white">{account.accountId}</p>
+                          <p className="truncate text-[11px] font-medium text-white">{customerAccountLabel(account)}</p>
                           <p className="mt-0.5 text-[9px] text-[#666]">{money(account.accountSize || 0)} · {getTraderAccountLabel(account)} · {formatAccountStatus(account.status)}</p>
                         </div>
                         <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${isTradableAccount(account) ? "bg-emerald-400" : account.status === "BREACHED" ? "bg-rose-400" : "bg-zinc-600"}`} />
@@ -1856,9 +1871,11 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
                   onStartTrial={onFreeTrial}
                   onNewChallenge={onNewChallenge}
                   onOpenPayouts={() => setActiveTab("billing")}
+                  onOpenTradeHistory={() => setActiveTab("calendar")}
                   traderLaunching={traderLaunching}
                   trialChecking={trialChecking}
                   launchError={launchError}
+                  instantDailyPause={instantDailyPause}
                 />
 
                 {activeTab === "overview" && activeChallenge && (
