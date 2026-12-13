@@ -53,7 +53,7 @@ function PortalOverview({ read, permissions }) {
   </section>;
 }
 
-function Institution({ member, getAccessToken, tab, operations, proof, replaceTab }) {
+function Institution({ member, getAccessToken, tab, operations, proof, replaceTab, release }) {
   const permissions = new Set(member.permissions ?? []);
   const permitted = tabs.filter(([, , permission]) => permissions.has(permission) || (permission === "CLAIM_READ" && permissions.has("STUDENT_INVITATION_MANAGE")));
   const active = permitted.some(([id]) => id === tab) ? tab : permitted[0]?.[0];
@@ -70,8 +70,8 @@ function Institution({ member, getAccessToken, tab, operations, proof, replaceTa
       } : undefined}>{name}</a>)}
     </nav>
     {active === "claim" && <ClaimSection api={api} canManage={permissions.has("CLAIM_MANAGE") || permissions.has("STUDENT_INVITATION_MANAGE")} />}
-    {active === "promote" && <PromoteSection api={api} canManage={permissions.has("CAMPAIGN_MANAGE")} operations={scopedOperations} Proof={hasProof && !permissions.has("FINANCE_READ") ? proof?.ApprovedMarketingAssets : undefined} partnerId={member.partnerId} slug={member.slug} />}
-    {active === "earn" && <EarnSection api={api} canWithdraw={permissions.has("WITHDRAWAL_REQUEST")} canReadMetrics={permissions.has("ANALYTICS_READ")} readWithdrawal={scopedOperations?.readWithdrawal} saveSettlementDestination={scopedOperations?.saveSettlementDestination} Analytics={permissions.has("ANALYTICS_READ") ? proof?.InstitutionalAchievements : undefined} Assets={hasProof ? proof?.ApprovedMarketingAssets : undefined} partnerId={member.partnerId} />}
+    {active === "promote" && <PromoteSection api={api} canManage={permissions.has("CAMPAIGN_MANAGE")} operations={scopedOperations} Proof={hasProof && !permissions.has("FINANCE_READ") ? proof?.ApprovedMarketingAssets : undefined} partnerId={member.partnerId} slug={member.slug} referralEnabled={release?.commerce === true} promotionsEnabled={release?.promotions === true} />}
+    {active === "earn" && <EarnSection api={api} canWithdraw={permissions.has("WITHDRAWAL_REQUEST")} canReadMetrics={permissions.has("ANALYTICS_READ")} readWithdrawal={scopedOperations?.readWithdrawal} saveSettlementDestination={scopedOperations?.saveSettlementDestination} Analytics={permissions.has("ANALYTICS_READ") ? proof?.InstitutionalAchievements : undefined} Assets={hasProof ? proof?.ApprovedMarketingAssets : undefined} partnerId={member.partnerId} commissionEnabled={release?.commerce === true} settlementsEnabled={release?.settlements === true} />}
     {!active && <Feedback>No workspace sections are assigned to your membership.</Feedback>}
   </>;
   return <>
@@ -82,7 +82,7 @@ function Institution({ member, getAccessToken, tab, operations, proof, replaceTa
   </>;
 }
 
-function SignedInPortal({ partnerId, tab, user, getAccessToken, signOut, customerHref, operations, proof, replaceTab }) {
+function SignedInPortal({ partnerId, tab, user, getAccessToken, signOut, customerHref, operations, proof, replaceTab, release }) {
   const load = useCallback(async signal => fetchPartnerIdentity(await getAccessToken(), signal), [getAccessToken]);
   const identity = useResource(user.id, load);
   const member = identity.data?.memberships?.find(item => item.partnerId === partnerId);
@@ -105,7 +105,7 @@ function SignedInPortal({ partnerId, tab, user, getAccessToken, signOut, custome
     </PartnerHeader>
     <main className="px-wrap px-portal">
       <DataState resource={identity} loading="Checking your authorised workspaces…">{() => {
-        if (member) return <Institution key={member.partnerId} {...{ member, getAccessToken, tab, operations, proof, replaceTab }} />;
+        if (member) return <Institution key={member.partnerId} {...{ member, getAccessToken, tab, operations, proof, replaceTab, release }} />;
         return <><h1>Your workspaces</h1>
           {partnerId && <Feedback error={new Error("This workspace is unavailable to your account.")} />}
           {memberships?.length ? <div className="px-stack">

@@ -68,9 +68,9 @@ export default function PartnerRoutes({ route, release }) {
   }, [getAccessToken]);
   if (!release) return <main className="p-8" role="status">Loading ACG Partners…</main>;
   const onAuthRedirect = () => rememberPartnerReturn(token);
-  if (route.screen === "public" && release.publicPage) return <PartnersPage portalEnabled={release.portal} />;
+  if (route.screen === "public" && release.publicPage) return <PartnersPage portalEnabled={release.portal} commissionEnabled={release.commerce === true} />;
   if (route.screen === "portal" && release.portal) return <PartnerPortal partnerId={route.id} tab={tab}
-    customerHref="/?postPurchase=dashboard" onAuthRedirect={onAuthRedirect} operations={operations} proof={partnerProof}
+    customerHref="/?postPurchase=dashboard" onAuthRedirect={onAuthRedirect} operations={operations} proof={partnerProof} release={release}
     replaceTab={value => {
       history.replaceState(history.state, "", location.pathname + "?tab=" + value);
       setTab(value);
@@ -80,6 +80,11 @@ export default function PartnerRoutes({ route, release }) {
   // Accepted student claims may still be read and retried after intake is paused.
   if (route.screen === "claim" && (release.students || token)) return <StudentClaimPage key={token} token={token} onAuthRedirect={onAuthRedirect} />;
   if (route.screen === "referral" && release.publicPage) {
+    if (release.commerce !== true) return <main className="px-wrap px-journey">
+      <h1>Partner referrals are paused</h1>
+      <p>Purchases during the pause do not earn partner commission.</p>
+      <a className="px-button" href="/">Explore ACG Funded</a>
+    </main>;
     return <PartnerReferralPage slug={route.slug} campaignId={query.get("campaignId")} voucherCode={query.get("voucherCode")} onContinue={referral => {
       saveReferral(referral);
       location.assign("/");

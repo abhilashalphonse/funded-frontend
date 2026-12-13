@@ -140,6 +140,7 @@ function App() {
   });
   const { user, loading: authLoading, recoveryMode, getAccessToken } = useAuth();
   const release = usePartnerRelease();
+  const activePartnerReferral = release?.commerce === true ? savedReferral() : null;
   const adminExtras = usePartnerAdminExtras(getAccessToken);
   const partnerWorkspaceHref = usePersonalPartnerLink(release?.portal && screen === "dashboard", user, getAccessToken);
   const destination = partnerPath(window.location.pathname);
@@ -423,7 +424,7 @@ function App() {
   if (screen === "builder") {
     return (
       <BuildChallenge
-        partnerReferral={builderMode === "paid" ? savedReferral() : undefined}
+        partnerReferral={builderMode === "paid" ? activePartnerReferral : undefined}
         onSelectPlan={builderMode === "trial" ? handleStartTrial : handleSelectPlan}
         onBack={() => setScreen(user ? "dashboard" : "homepage")}
         instant={builderMode === "paid" ? instant : undefined}
@@ -437,7 +438,7 @@ function App() {
   if (screen === "payment") {
     return (
       <PaymentPage
-        partnerReferral={savedReferral()}
+        partnerReferral={activePartnerReferral}
         instantPartnerCheckoutEnabled={release ? Boolean(release.promotions) : null}
         plan={selectedPlan}
         instantSelection={isInstantCheckout ? pendingInstant : undefined}
@@ -518,7 +519,7 @@ function App() {
   return (
     <Homepage
       partnersEnabled={Boolean(release?.publicPage)}
-      partnerReferral={savedReferral()}
+      partnerReferral={activePartnerReferral}
       onSignIn={() => setScreen("auth")}
       instant={instant}
       onDashboard={openDashboard}

@@ -153,22 +153,24 @@ export function ClaimSection({ api, canManage }) {
   </div>;
 }
 
-export function PromoteSection({ api, canManage, operations, Proof, partnerId, slug }) {
+export function PromoteSection({ api, canManage, operations, Proof, partnerId, slug, referralEnabled, promotionsEnabled }) {
   const [page, setPage] = useState(1);
   const read = useCallback(signal => api("/campaigns?page=" + page, { signal }), [api, page]);
-  const campaigns = useResource(page, read);
+  const campaigns = useResource(referralEnabled && promotionsEnabled ? page : null, read);
   return <div className="px-stack">
     <section className="px-panel"><h3>Approved campaigns</h3>
-      <DataState resource={campaigns}>{data => {
+      {!referralEnabled && <Feedback>Referral links and commission earnings are currently paused.</Feedback>}
+      {referralEnabled && slug && <CopyLink value={"/r/" + pathPart(slug)} label="Evergreen referral link" />}
+      {referralEnabled && !promotionsEnabled && <Feedback>Promotional campaigns are currently paused.</Feedback>}
+      {referralEnabled && promotionsEnabled && <DataState resource={campaigns}>{data => {
         const items = records(data);
         if (!items) return <Feedback>Approved campaigns are currently unavailable.</Feedback>;
         return <>
-          {slug && <CopyLink value={"/r/" + pathPart(slug)} label="Evergreen referral link" />}
           {!items.length && <p>No approved campaigns available.</p>}
           <div className="px-grid2">{items.map(campaign => <Campaign key={campaign.campaignId} campaign={campaign} api={api} createVoucher={canManage ? operations?.createVoucher : undefined} onChange={campaigns.reload} />)}</div>
           <PageControls data={data} page={page} setPage={setPage} />
         </>;
-      }}</DataState>
+      }}</DataState>}
     </section>
     {Proof && <Proof partnerId={partnerId} />}
   </div>;
@@ -283,7 +285,7 @@ function DestinationConfig({ config, save, onChange }) {
   </form>;
 }
 
-export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, canReadMetrics, readWithdrawal, saveSettlementDestination }) {
+export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, canReadMetrics, readWithdrawal, saveSettlementDestination, commissionEnabled, settlementsEnabled }) {
   const statement = useAction();
   const readMetrics = useCallback(signal => api("/commerce-metrics", { signal }), [api]);
   const metrics = useResource(canReadMetrics ? "commerce-metrics" : null, readMetrics);
@@ -295,6 +297,8 @@ export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, ca
   const entries = useResource(entriesPage, readEntries);
   const settlements = useResource(settlementsPage, readSettlements);
   return <div className="px-stack">
+    {!commissionEnabled && <Feedback>New commission earnings are paused. Purchases made during the pause do not accrue commission.</Feedback>}
+    {!settlementsEnabled && <Feedback>Partner withdrawals are currently unavailable.</Feedback>}
     {canReadMetrics && <section className="px-panel"><h3>Referral performance</h3>
       <DataState resource={metrics}>{data => <Facts facts={[
         ["Referred revenue", moneyMinor(data.grossRevenueMinor, data.currency)],
@@ -318,14 +322,14 @@ export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, ca
         <MoneyList items={records(data)} empty="No settlements yet." settlement />
         <PageControls data={data} page={settlementsPage} setPage={setSettlementsPage} />
         {Array.isArray(data?.statements) && data.statements.map(statement => safeLink(statement.url) && <p key={statement.statementId}><a href={safeLink(statement.url)} rel="noopener noreferrer">{statement.label || "View financial statement"}</a></p>)}
-        {canWithdraw && !readWithdrawal && <Withdrawal api={api} instructions={data?.withdrawal} onChange={() => { entries.reload(); settlements.reload(); }} />}
+        {settlementsEnabled && canWithdraw && !readWithdrawal && <Withdrawal api={api} instructions={data?.withdrawal} onChange={() => { entries.reload(); settlements.reload(); }} />}
       </>}</DataState>
       {settlements.data && <div><button className="px-button px-secondary" type="button" disabled={statement.busy} onClick={() => statement.run(async () => {
         saveDownload(await api("/financial-statement", { format: "csv" }), "partner-financial-statement.csv");
       })}>Download financial statement</button><ActionFeedback action={statement} /></div>}
       {canWithdraw && readWithdrawal && <DataState resource={withdrawal}>{data => <>
         <DestinationConfig config={data} save={saveSettlementDestination} onChange={withdrawal.reload} />
-        <Withdrawal api={api} instructions={data} onChange={() => { entries.reload(); settlements.reload(); }} />
+        {settlementsEnabled && <Withdrawal api={api} instructions={data} onChange={() => { entries.reload(); settlements.reload(); }} />}
       </>}</DataState>}
     </section>
     {Analytics && <Analytics partnerId={partnerId} />}

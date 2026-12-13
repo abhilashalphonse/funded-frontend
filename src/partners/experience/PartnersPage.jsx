@@ -48,7 +48,7 @@ function Calculator({ rate }) {
   </section>;
 }
 
-export default function PartnersPage({ portalEnabled = true } = {}) {
+export default function PartnersPage({ portalEnabled = true, commissionEnabled = false } = {}) {
   const catalogue = useResource("public-programmes", fetchPartnerProgrammes);
   const [selection, setSelected] = useState(null);
   const offered = catalogue.data?.programmes ?? [];
@@ -70,13 +70,13 @@ export default function PartnersPage({ portalEnabled = true } = {}) {
           <div className="px-hero-content">
             <p className="px-kicker">ACG Funded / Partners</p>
             <h1>Partner with<br />ACG Funded.</h1>
-            <p className="px-lede">Give your students or community a path to simulated trading. Earn a fixed 30% commission on eligible referral revenue.</p>
+            <p className="px-lede">Give your students or community a path to simulated trading. {commissionEnabled ? "Earn a fixed 30% commission on eligible referral revenue." : "Referral purchases and commission earnings are currently paused."}</p>
             <div className="px-actions">
               <a className="px-button" href="#programmes">Explore programmes <ArrowDown size={16} /></a>
               {portalEnabled && <a className="px-button px-secondary" href="/partners/portal">Partner Sign In <ArrowRight size={16} /></a>}
             </div>
           </div>
-          <div className="px-hero-rate"><strong>30<span>%</span></strong><span>Fixed referral commission</span></div>
+          <div className="px-hero-rate"><strong>30<span>%</span></strong><span>{commissionEnabled ? "Fixed referral commission" : "Approved rate when earnings open"}</span></div>
         </div>
       </section>
       <div className="px-wrap">
@@ -95,11 +95,11 @@ export default function PartnersPage({ portalEnabled = true } = {}) {
           </div>
           <div className="px-table-scroll" tabIndex={0} role="region" aria-label="Programme comparison">
             <table className="px-table"><caption>Compare programmes</caption><thead><tr><th scope="col">Programme</th><th scope="col">Benefit</th><th scope="col">Referral rate</th><th scope="col">Availability</th></tr></thead>
-              <tbody>{programmes.map(item => <tr key={item.id}><th scope="row">{item.name}</th><td>{item.benefit}</td><td>30%</td><td>{item.id === "INSTITUTIONAL" ? "Portal access by invitation" : "Operations deferred"}{enabled(item.id) && <span className="px-muted px-cell-line">{item.id === "INSTITUTIONAL" ? "Applications open" : "Interest registration open"}</span>}</td></tr>)}</tbody>
+              <tbody>{programmes.map(item => <tr key={item.id}><th scope="row">{item.name}</th><td>{item.benefit}</td><td>{commissionEnabled && item.id === "INSTITUTIONAL" ? "30%" : "30% policy · earnings paused"}</td><td>{item.id === "INSTITUTIONAL" ? "Portal access by invitation" : "Operations deferred"}{enabled(item.id) && <span className="px-muted px-cell-line">{item.id === "INSTITUTIONAL" ? "Applications open" : "Interest registration open"}</span>}</td></tr>)}</tbody>
             </table>
           </div>
         </section>
-        <Calculator rate={rate} />
+        {commissionEnabled && <Calculator rate={rate} />}
         {offered.some(item => enabled(item.category)) && <section className="px-section px-apply" id="apply">
           <div><p className="px-kicker">Partner applications</p><h2>Tell us about your business.</h2><p>Choose a programme to submit your details for review.</p></div>
           <div>
