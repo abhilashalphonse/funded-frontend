@@ -5,6 +5,9 @@ import acg from "../../assets/ACG.png";
 import InstantPayoutCertificate from "./InstantPayoutCertificate.jsx";
 import InstantCertificateActions from "./InstantCertificateActions.jsx";
 import { instantCertificateUrl } from "./instantWithdrawalPresentation.js";
+import { useAuth } from "../../AuthContext.jsx";
+import { fetchPrivateProof, proofForPayout } from "../../partners/proof/api.js";
+import PrivateCertificate from "../../partners/proof/PrivateCertificate.jsx";
 
 const usd = value => new Intl.NumberFormat("en-US", {
   style: "currency",
@@ -27,6 +30,22 @@ const paidDate = value => {
 export default function PayoutCertificateModal({ payout, onClose }) {
   const certificateRef = useRef(null);
   const [qrReady, setQrReady] = useState(false);
+  const { getAccessToken } = useAuth();
+  const [partnerProof, setPartnerProof] = useState(null);
+  const { source, settlementId } = proofForPayout(payout) || {};
+  const proofKey = source + ":" + settlementId;
+  const checking = Boolean(getAccessToken && settlementId && proofKey !== partnerProof?.key);
+  const coBranded = partnerProof?.key === proofKey ? partnerProof.certificate : null;
+  useEffect(() => {
+    if (!getAccessToken || !settlementId) return;
+    const controller = new AbortController();
+    fetchPrivateProof(source, settlementId, { getAccessToken, signal: controller.signal }).then(certificate => {
+      if (!controller.signal.aborted) setPartnerProof({ key: proofKey, certificate });
+    }).catch(() => {
+      if (!controller.signal.aborted) setPartnerProof({ key: proofKey, certificate: null });
+    });
+    return () => controller.abort();
+  }, [getAccessToken, proofKey, settlementId, source]);
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -84,16 +103,16 @@ export default function PayoutCertificateModal({ payout, onClose }) {
 
       <div className={instant ? "relative w-full max-w-[1040px]" : "relative w-full max-w-[880px]"}>
         <div className="acg-certificate-controls mb-3 flex flex-wrap justify-end gap-2">
-          {instant && <InstantCertificateActions article={certificateRef} qrReady={qrReady}
+          {!checking && !coBranded && instant && <InstantCertificateActions article={certificateRef} qrReady={qrReady}
             verificationUrl={instantCertificateUrl(payout.certificateId, window.location.origin)} />}
-          <button
+          {!checking && !coBranded && <button
             type="button"
             onClick={() => window.print()}
             className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/[0.1] bg-[#111] px-3 text-[10px] font-semibold text-zinc-200 hover:bg-white/[0.06]"
           >
             <Printer size={13} />
             Print / Save PDF
-          </button>
+          </button>}
           <button
             type="button"
             onClick={onClose}
@@ -103,7 +122,10 @@ export default function PayoutCertificateModal({ payout, onClose }) {
           </button>
         </div>
 
-        {instant ? <InstantPayoutCertificate key={payout.certificateId} payout={payout} certificateRef={certificateRef} onQrReady={setQrReady} /> : <article
+        {checking ? <p role="status" className="rounded-2xl bg-[#141414] p-6 text-zinc-100">Loading payout certificate…</p>
+        : coBranded ? <PrivateCertificate certificate={coBranded} getAccessToken={getAccessToken}
+          onChange={certificate => setPartnerProof({ key: proofKey, certificate })} />
+        : instant ? <InstantPayoutCertificate key={payout.certificateId} payout={payout} certificateRef={certificateRef} onQrReady={setQrReady} /> : <article
           id="acg-payout-certificate"
           className="relative overflow-hidden rounded-[26px] border border-white/[0.12] bg-[#050505] px-6 py-8 text-white sm:px-12 sm:py-12"
         >
