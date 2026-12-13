@@ -46,14 +46,17 @@ export function usePartnerAdminExtras(getAccessToken) {
 export default function PartnerRoutes({ route, release }) {
   const { getAccessToken } = useAuth();
   const [token] = useState(() => inviteCredential());
-  const [query] = useState(() => new URLSearchParams(location.search));
+  const [query] = useState(() => {
+    const fragment = route.screen === "referral" && new URLSearchParams(location.hash.slice(1));
+    return fragment && fragment.has("campaignId") ? fragment : new URLSearchParams(location.search);
+  });
   const [tab, setTab] = useState(() => query.get("tab"));
   useEffect(() => {
     if ((route.screen === "invite" || route.screen === "claim") && token) {
       if (location.hash) cacheInviteCredential(token);
       history.replaceState(null, "", location.pathname);
     }
-    if (route.screen === "referral" && location.search) history.replaceState(null, "", location.pathname);
+    if (route.screen === "referral" && (location.search || location.hash)) history.replaceState(null, "", location.pathname);
   }, [route.screen, token]);
   const operations = useMemo(() => partnerId => {
     const path = "/portal/institutions/" + encodeURIComponent(partnerId);
