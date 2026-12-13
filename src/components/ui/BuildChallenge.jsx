@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useId, useRef } from 'react';
 import { Minus, Plus, ChevronDown, ChevronLeft, ArrowRight, Check, AlertCircle, Loader2 } from 'lucide-react';
 
 import {
@@ -16,6 +16,7 @@ import { calculatePrice, validateChallengeConfiguration } from '../../utils/pric
 import { CHALLENGE_PRESETS } from '../../utils/challengePresets.js';
 import { trackEvent } from '../../utils/analytics.js';
 import InstantAccountsSection from './InstantAccountsSection.jsx';
+import PurchasePaymentMethods, { usePurchaseUpi } from './PurchasePaymentMethods.jsx';
 
 /* ============================================================================
    HELPERS
@@ -66,9 +67,9 @@ function SegmentedControl({ options, value, onChange, size = 'md', ariaLabel }) 
    ChallengeHeader
    ============================================================================ */
 
-function ChallengeHeader({ onBack, instantSelected }) {
+function ChallengeHeader({ onBack, instantAvailable }) {
   return (
-    <div className="relative mb-10 flex flex-col items-center text-center pt-12 sm:pt-0">
+    <div className={`relative flex flex-col items-center text-center ${onBack ? 'pt-12 sm:pt-0' : ''} ${instantAvailable ? 'mb-5 sm:mb-8' : 'mb-10'}`}>
       {onBack && (
         <button
           type="button"
@@ -79,11 +80,11 @@ function ChallengeHeader({ onBack, instantSelected }) {
           Back
         </button>
       )}
-      <h1 className="text-3xl sm:text-5xl font-medium tracking-tighter text-white mb-3 leading-[1.1]">
-        {instantSelected ? 'Instant Accounts' : 'Build Your Challenge'}
+      <h1 className="text-3xl font-semibold leading-[1.1] tracking-tighter text-white sm:text-5xl">
+        {instantAvailable ? 'Choose your account' : 'Build Your Challenge'}
       </h1>
-      {!instantSelected && (
-        <p className="text-base sm:text-lg text-gray-400 font-light max-w-md">
+      {!instantAvailable && (
+        <p className="mt-3 max-w-md text-base font-light text-gray-400 sm:text-lg">
           You choose the capital, risk and trading conditions. We price the risk.
         </p>
       )}
@@ -91,106 +92,109 @@ function ChallengeHeader({ onBack, instantSelected }) {
   );
 }
 
+function ProductCategorySelector() {
+  const categoryId = useId();
+  const instantDiscountId = categoryId + '-instant-discount';
+  const futuresStatusId = categoryId + '-futures-status';
+
+  return (
+    <fieldset className="mx-auto mb-4 grid w-full max-w-lg grid-cols-2 gap-2 sm:mb-6 sm:gap-3">
+      <legend className="sr-only">Product category</legend>
+      <label className="relative min-w-0 cursor-pointer">
+        <input type="radio" name={categoryId} value="cfd" defaultChecked aria-label="CFDs" aria-describedby={instantDiscountId} className="peer sr-only" />
+        <span className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-brand-action/60 bg-brand-action/[0.08] px-2 py-2.5 text-center peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-action sm:px-4 sm:py-3">
+          <span className="text-sm font-semibold text-zinc-100 sm:text-base">CFDs</span>
+          <span id={instantDiscountId} className="rounded-full bg-brand-action/[0.12] px-2 py-0.5 text-[10px] font-semibold leading-4 text-brand-action sm:text-xs">
+            35% OFF<span className="sr-only"> Instant Accounts</span>
+          </span>
+        </span>
+      </label>
+      <label className="min-w-0 cursor-not-allowed">
+        <input type="radio" name={categoryId} value="futures" disabled aria-label="Futures" aria-describedby={futuresStatusId} className="sr-only" />
+        <span className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-brand-surface px-2 py-2.5 text-center sm:px-4 sm:py-3">
+          <span className="text-sm font-semibold text-zinc-400 sm:text-base">Futures</span>
+          <span id={futuresStatusId} className="rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] leading-4 text-zinc-500 sm:text-xs">
+            Coming Soon
+          </span>
+        </span>
+      </label>
+    </fieldset>
+  );
+}
+
 /* ============================================================================
    PathCard + PathSelector — account choices shown above the active form.
    ============================================================================ */
 
-function PathCard({ step, active, onSelect }) {
-  const isTwoStep = step === STEP_TYPES.TWO_STEP;
-
+function PathCard({ title, description, detail, note, active, onSelect, compact }) {
   return (
     <button
       type="button"
-      onClick={() => onSelect(step)}
+      onClick={onSelect}
       aria-pressed={active}
-      className={`text-left rounded-xl border p-5 sm:p-6 transition-all duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${
+      className={`min-w-0 border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-action ${compact
+        ? 'flex min-h-11 items-center justify-center rounded-full px-2 py-2 text-center sm:block sm:rounded-xl sm:p-6 sm:text-left'
+        : 'rounded-xl p-5 text-left sm:p-6'
+      } ${
         active
-          ? 'border-white/40 bg-white/[0.05] shadow-[0_0_0_1px_rgba(255,255,255,0.05)]'
-          : 'border-white/[0.08] bg-[#0A0C12] hover:border-white/20 hover:bg-white/[0.02]'
+          ? 'border-brand-action/70 bg-brand-action/[0.10] text-brand-action'
+          : 'border-white/[0.10] bg-brand-surface text-zinc-300 hover:border-white/25 hover:text-white'
       }`}
     >
-      <div className="flex items-center justify-between mb-3">
+      <div className={`flex items-center justify-between gap-2 ${compact ? 'sm:mb-3' : 'mb-3'}`}>
         <div>
-          <div className="text-lg font-medium text-white">
-            {isTwoStep ? '2-Step' : '1-Step'}
-          </div>
-
-          <div className="text-xs text-gray-500 mt-1">
-            {isTwoStep
-              ? 'Standard 2-phase evaluation'
-              : 'Fast-track single evaluation'}
-          </div>
+          <div className={compact ? 'text-sm font-semibold sm:text-lg' : 'text-lg font-semibold'}>{title}</div>
+          <div className={`mt-1 text-xs text-zinc-400 ${compact ? 'hidden sm:block' : ''}`}>{description}</div>
         </div>
-
         <span
-          className={`h-6 w-6 rounded-full flex items-center justify-center border ${
+          aria-hidden="true"
+          className={`size-6 shrink-0 items-center justify-center rounded-full border ${compact ? 'hidden sm:flex' : 'flex'} ${
             active
-              ? 'bg-white border-white'
+              ? 'border-brand-action bg-brand-action'
               : 'border-white/20'
           }`}
         >
-          {active && (
-            <Check
-              className="w-3.5 h-3.5 text-[#05060A]"
-              strokeWidth={3}
-            />
-          )}
+          {active && <Check className="size-3.5 text-brand-canvas" strokeWidth={3} />}
         </span>
       </div>
-
-      <div className="text-xs text-gray-400">
-        {isTwoStep
-          ? 'Two evaluation phases with a verification stage.'
-          : 'One evaluation phase for a faster path to funded.'}
-      </div>
-
-      <div className="mt-4 text-[11px] font-medium text-gray-500 uppercase tracking-wider">
-        {isTwoStep ? 'Best value' : 'Fast track'}
-      </div>
+      <div className={`text-xs text-zinc-400 ${compact ? 'hidden sm:block' : ''}`}>{detail}</div>
+      <div className={`mt-4 min-h-4 text-[11px] font-medium uppercase tracking-wider text-zinc-400 ${compact ? 'hidden sm:block' : ''}`}>{note}</div>
     </button>
   );
 }
 
-function PathSelector({ step, onChange, instantAvailable, instantSelected, onSelectInstant, selectorRef }) {
+function PathSelector({ step, onChange, instantAvailable, instantSelected, onSelectInstant }) {
   return (
-    <section ref={selectorRef} className={instantSelected ? 'mb-6 scroll-mt-20 sm:mb-8' : 'mb-12 scroll-mt-20'}>
-      <div className="text-center mb-4">
+    <section aria-label={instantAvailable ? 'Account product' : 'Evaluation type'} className={instantAvailable ? 'mb-6 sm:mb-10' : 'mb-12'}>
+      {!instantAvailable && <div className="text-center mb-4">
         <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">
-          {instantAvailable ? 'Choose your account' : 'Choose your evaluation'}
+          Choose your evaluation
         </div>
-      </div>
+      </div>}
 
-      <div className={`grid grid-cols-1 gap-4 mx-auto w-full ${instantAvailable ? 'sm:grid-cols-3 max-w-5xl' : 'sm:grid-cols-2 max-w-2xl'}`}>
+      <div className={`mx-auto grid w-full ${instantAvailable ? 'grid-cols-3 gap-1.5 sm:gap-4' : 'max-w-2xl grid-cols-1 gap-4 sm:grid-cols-2'}`}>
         <PathCard
-          step={STEP_TYPES.TWO_STEP}
+          title="2-Step"
+          description="Standard 2-phase evaluation"
+          detail="Two evaluation phases with a verification stage."
+          note="Best value"
+          compact={instantAvailable}
           active={!instantSelected && step === STEP_TYPES.TWO_STEP}
-          onSelect={onChange}
+          onSelect={() => onChange(STEP_TYPES.TWO_STEP)}
         />
 
         <PathCard
-          step={STEP_TYPES.ONE_STEP}
+          title="1-Step"
+          description="Fast-track single evaluation"
+          detail="One evaluation phase for a faster path to funded."
+          note="Fast track"
+          compact={instantAvailable}
           active={!instantSelected && step === STEP_TYPES.ONE_STEP}
-          onSelect={onChange}
+          onSelect={() => onChange(STEP_TYPES.ONE_STEP)}
         />
 
         {instantAvailable && (
-          <button
-            type="button"
-            onClick={onSelectInstant}
-            aria-pressed={instantSelected}
-            className={`flex items-start justify-between gap-3 rounded-xl border p-5 text-left transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 sm:p-6 ${
-              instantSelected ? 'border-white/40 bg-white/[0.05]' : 'border-white/[0.08] bg-[#0A0C12] hover:border-white/20 hover:bg-white/[0.02]'
-            }`}
-          >
-            <span>
-              <span className="block text-lg font-medium text-white">Instant</span>
-              <span className="mt-1 block text-xs text-gray-500">No evaluation</span>
-              <span className="mt-3 block text-xs text-gray-400">Trade right away.</span>
-            </span>
-            <span aria-hidden="true" className={`mt-2 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${instantSelected ? 'border-white bg-white' : 'border-white/20'}`}>
-              {instantSelected && <Check className="h-3.5 w-3.5 text-[#05060A]" strokeWidth={3} />}
-            </span>
-          </button>
+          <PathCard title="Instant" description="No evaluation" detail="Trade right away." compact active={instantSelected} onSelect={onSelectInstant} />
         )}
       </div>
     </section>
@@ -263,6 +267,7 @@ function AccountSizeSelector({ step, value, onChange }) {
 
       <input
         id="account-size-input"
+        aria-label="Account allocation"
         type="text"
         inputMode="numeric"
         value={editing ? draft : formatAccountSize(value)}
@@ -272,7 +277,7 @@ function AccountSizeSelector({ step, value, onChange }) {
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
         }}
-        className="w-full max-w-xs text-center bg-transparent text-5xl sm:text-6xl font-medium tracking-tighter text-white mb-6 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 rounded-md transition-colors"
+        className="mb-6 w-full max-w-xs rounded-md bg-transparent text-center text-4xl font-semibold tabular-nums tracking-tighter text-white transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-action/60 sm:text-6xl"
       />
 
       <div className="flex flex-wrap justify-center gap-2 mb-8">
@@ -286,7 +291,7 @@ function AccountSizeSelector({ step, value, onChange }) {
               onClick={() => onChange(anchor)}
               className={`relative px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${
   active
-    ? 'border-white bg-white text-[#05060A]'
+    ? 'border-brand-action bg-brand-action text-brand-canvas'
     : 'border-white/[0.08] text-gray-400 hover:text-white hover:border-white/20'
 }`}
             >
@@ -305,7 +310,7 @@ function AccountSizeSelector({ step, value, onChange }) {
         <div className="relative h-6 flex items-center account-slider-wrapper">
           <div className="absolute inset-x-0 h-[3px] rounded-full bg-white/[0.08]" />
           <div
-            className="absolute h-[3px] rounded-full bg-white transition-[width] duration-150 ease-out"
+            className="absolute h-[3px] rounded-full bg-brand-action transition-[width] duration-150 ease-out"
             style={{ width: `${percent}%` }}
           />
           <input
@@ -329,13 +334,13 @@ function AccountSizeSelector({ step, value, onChange }) {
         .account-slider { -webkit-appearance: none; height: 24px; }
         .account-slider::-webkit-slider-thumb {
           -webkit-appearance: none; width: 18px; height: 18px; border-radius: 9999px;
-          background: #FFFFFF; border: 2px solid #05060A; box-shadow: 0 0 0 1px rgba(255,255,255,0.15);
+          background: var(--color-brand-action); border: 2px solid #05060A; box-shadow: 0 0 0 1px var(--color-brand-action);
           cursor: pointer; transition: transform 150ms ease; margin-top: 0;
         }
         .account-slider::-webkit-slider-thumb:hover { transform: scale(1.1); }
         .account-slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
         .account-slider::-moz-range-thumb {
-          width: 18px; height: 18px; border-radius: 9999px; background: #FFFFFF;
+          width: 18px; height: 18px; border-radius: 9999px; background: var(--color-brand-action);
           border: 2px solid #05060A; cursor: pointer; transition: transform 150ms ease;
         }
         .account-slider::-moz-range-track { background: transparent; }
@@ -636,16 +641,17 @@ function PriceBreakdown({ pricing }) {
    ChallengeSummary — checkout-preview sidebar
    ============================================================================ */
 
-function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid, validationErrors, onStart, actionLabel, actionLoading, notice }) {
+function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid, validationErrors, onStart, actionLabel, actionLoading, notice, upiAvailable }) {
   const stepLabel = step === STEP_TYPES.ONE_STEP ? '1-Step' : '2-Step';
+  const isFreeTrial = actionLabel === 'Start Free Trial';
 
   return (
-    <aside className="lg:sticky lg:top-8 rounded-xl border border-white/[0.08] bg-[#0A0C12] shadow-2xl shadow-black p-6 h-fit">
+    <aside className="h-fit rounded-xl border border-white/[0.08] bg-brand-surface p-6 shadow-2xl shadow-black lg:sticky lg:top-8">
       <h2 className="text-sm font-medium text-white mb-5">Your Challenge</h2>
 
       <div className="flex items-baseline justify-between mb-1">
-        <span className="text-2xl font-medium tracking-tight text-white">{formatAccountSize(accountSize)}</span>
-        <span className="text-xs font-medium text-gray-400 px-2 py-1 rounded-full border border-white/[0.08] bg-white/[0.02]">
+        <span className="text-2xl font-semibold tabular-nums tracking-tight text-white">{formatAccountSize(accountSize)}</span>
+        <span className="rounded-full border border-brand-action/20 bg-brand-action/[0.07] px-2 py-1 text-xs font-medium text-brand-action">
           {stepLabel}
         </span>
       </div>
@@ -670,16 +676,16 @@ function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid
         <SummaryLine label="Payout" value={advanced.payoutFrequency} />
       </ul>
 
-      <div className="rounded-lg border border-white/[0.06] bg-white/[0.01] px-4 py-4 mb-3">
-        <div className="text-2xl font-medium tracking-tight text-white">
-          {actionLabel === "Start Free Trial" ? "Free" : pricing ? formatUSD(pricing.finalPrice) : "—"}
+      <div className="mb-3 rounded-xl border border-brand-action/20 bg-brand-action/[0.05] px-4 py-4">
+        <div className="text-4xl font-semibold leading-none tabular-nums tracking-tight text-white sm:text-5xl">
+          {isFreeTrial ? "Free" : pricing ? formatUSD(pricing.finalPrice) : "—"}
         </div>
-        <div className="text-xs text-gray-500 mt-0.5">
-          {actionLabel === "Start Free Trial" ? "No payment required" : "One-time fee"}
+        <div className="mt-1.5 text-xs text-zinc-400">
+          {isFreeTrial ? "No payment required" : "One-time fee"}
         </div>
       </div>
 
-      {actionLabel !== "Start Free Trial" && pricing && <PriceBreakdown pricing={pricing} />}
+      {!isFreeTrial && pricing && <PriceBreakdown pricing={pricing} />}
 
       {!isValid && (
         <div className="flex items-start gap-2 mb-4 px-3 py-2.5 rounded-md border border-red-500/20 bg-red-500/[0.06] text-xs text-red-300">
@@ -698,13 +704,14 @@ function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid
         type="button"
         onClick={onStart}
         disabled={!isValid || actionLoading}
-        className="w-full h-11 rounded-md bg-white text-[#05060A] font-medium text-sm hover:bg-gray-200 disabled:opacity-40 disabled:hover:bg-white transition-colors flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0A0C12]"
+        className="purchase-cta"
       >
         {actionLoading ? <><Loader2 className="w-4 h-4 animate-spin" /> Creating trial...</> : <>
           {actionLabel || "Start Your Challenge"}
           <ArrowRight className="w-4 h-4 opacity-70" strokeWidth={2} />
         </>}
       </button>
+      {!isFreeTrial && isValid && <PurchasePaymentMethods upiAvailable={upiAvailable} />}
     </aside>
   );
 }
@@ -797,8 +804,8 @@ export default function BuildChallenge({
       if (followInstantLinks && window.location.hash === '#instant-accounts') {
         window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
       }
-      if (nextStep === step) return;
     }
+    if (nextStep === step) return;
     setStep(nextStep);
     setRules(DEFAULT_RULES[nextStep]);
     setActivePresetId(nextStep === STEP_TYPES.TWO_STEP ? 'balanced' : 'fast-track');
@@ -907,6 +914,11 @@ export default function BuildChallenge({
   advanced.weekendHolding,
 ]);
 
+  const upiAvailable = usePurchaseUpi('challenge', {
+    productType: 'CHALLENGE',
+    challengeDefinition: { step, accountSize, rules },
+    commercialConfig: advanced,
+  }, !instantSelected && validation.valid && actionLabel !== 'Start Free Trial');
 
   const handleStart = () => {
   if (!validation.valid) return;
@@ -964,16 +976,18 @@ export default function BuildChallenge({
         }}
       />
 
-      <div className={`relative z-10 mx-auto max-w-5xl px-4 pt-10 sm:px-6 sm:pt-24 ${instantSelected ? '' : 'pb-10 sm:pb-24'}`}>
-        <div ref={builderRoot}><ChallengeHeader onBack={onBack} instantSelected={instantSelected} /></div>
-        <PathSelector
-          step={step}
-          onChange={handleStepChange}
-          instantAvailable={instantAvailable}
-          instantSelected={instantSelected}
-          onSelectInstant={() => setAccountPanel('instant')}
-          selectorRef={selectorRef}
-        />
+      <div className="relative z-10 mx-auto max-w-5xl px-4 pb-10 pt-10 sm:px-6 sm:pb-24 sm:pt-24">
+        <div ref={builderRoot}><ChallengeHeader onBack={onBack} instantAvailable={instantAvailable} /></div>
+        <div ref={selectorRef} className="scroll-mt-20">
+          {instantAvailable && <ProductCategorySelector />}
+          <PathSelector
+            step={step}
+            onChange={handleStepChange}
+            instantAvailable={instantAvailable}
+            instantSelected={instantSelected}
+            onSelectInstant={() => setAccountPanel('instant')}
+          />
+        </div>
         <div hidden={instantSelected}>
           <AccountSizeSelector step={step} value={accountSize} onChange={handleAccountSizeChange} />
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
@@ -995,6 +1009,7 @@ export default function BuildChallenge({
                 actionLabel={actionLabel}
                 actionLoading={actionLoading}
                 notice={notice}
+                upiAvailable={upiAvailable}
               />
             </div>
           </div>
@@ -1012,12 +1027,13 @@ export default function BuildChallenge({
               actionLabel={actionLabel}
               actionLoading={actionLoading}
               notice={notice}
+              upiAvailable={upiAvailable}
             />
           </div>
         </div>
         {instantAvailable && accountPanel !== null && (
           <div hidden={!instantSelected}>
-            <InstantAccountsSection {...instant} />
+            <InstantAccountsSection {...instant} active={instantSelected} />
           </div>
         )}
       </div>

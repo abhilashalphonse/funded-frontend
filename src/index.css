@@ -6,6 +6,7 @@
   --color-brand-surface: #0A0C12;
   --color-brand-blue: #2E6BFF;
   --color-brand-gold: #D4AF37;
+  --color-brand-action: #E5B500;
 
   /* Custom background pattern */
   --bg-image-grid-pattern: linear-gradient(to right, rgba(255,255,255,0.02) 1px, transparent 1px), 
@@ -25,6 +26,10 @@
       transform: translateY(0);
     }
   }
+}
+
+@utility purchase-cta {
+  @apply flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-action px-3 py-2 text-center text-sm font-semibold text-brand-canvas transition-colors hover:bg-[#F0C128] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-action disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-brand-action lg:min-h-14;
 }
 
 /* Keep every dashboard tab on the same compact account-overview surface. */
@@ -59,7 +64,7 @@
 /* Prevent mobile browser focus zoom from changing the app scale.
    iOS Safari zooms focused form controls when their computed font-size is below 16px. */
 @media (max-width: 767px) {
-  input,
+  input:not(#account-size-input),
   textarea,
   select,
   button[role="combobox"],
