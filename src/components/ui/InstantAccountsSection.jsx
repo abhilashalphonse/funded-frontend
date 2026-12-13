@@ -27,10 +27,13 @@ const singleStage = !liveCheckoutEnabled && instantCheckoutEnabled && import.met
 const offerCatalogUrl = (import.meta.env.VITE_API_URL || '') + '/api/instant/catalog';
 const launchTiers = INSTANT_PREVIEW_TIERS.filter(tier => [1_000, 5_000].includes(tier.allocation));
 
-const tradingLimits = [
-  { label: 'Trailing drawdown', value: '6%', detail: 'closed balance' },
-  { label: 'Daily loss soft pause', value: '3%', detail: 'resets 00:00 UTC' },
-  { label: 'Floating loss', value: '3%', detail: 'net loss breach' },
+const tradingRules = [
+  { label: 'Profit Target', value: 'None' },
+  { label: 'Trailing Drawdown', value: '6% · Closed balance' },
+  { label: 'Floating Loss', value: '3% · Net loss breach' },
+  { label: 'News Trading', value: 'Allowed' },
+  { label: 'Weekend Holding', value: 'Allowed' },
+  { label: 'Consistency Rule', value: 'None' },
 ];
 
 const ruleTabs = [
@@ -113,12 +116,7 @@ function InstantRules({ quote, children }) {
       { label: 'Cycle cap', value: '6% gross (' + dollars.format(quote.grossCycleCap) + ')' },
       { label: 'Scaling', value: 'Up to ' + dollars.format(INSTANT_SCALING_MAX) + ' per account' },
     ],
-    [
-      ...tradingLimits.map(({ label, value, detail }) => ({ label, value: value + ' · ' + detail })),
-      { label: 'News trading', value: 'Allowed · profit adjusted' },
-      { label: 'Weekend holding', value: 'Allowed' },
-      { label: 'Consistency rule', value: 'None' },
-    ],
+    tradingRules,
   ];
 
   function navigateTabs(event, index) {
