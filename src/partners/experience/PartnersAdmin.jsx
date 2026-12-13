@@ -328,7 +328,7 @@ function Campaigns({ api }) {
   return <AdminList api={api} path="/campaigns" empty="No campaigns have been created." render={(item, reload) => {
     const path = "/campaigns/" + pathPart(item.campaignId);
     return <article className="px-record" key={item.campaignId}><h3>Campaign {item.campaignId}</h3>
-      <Facts facts={[["Status", label(item.state)], ["Discount", item.discountBps / 100 + "%"], ["Remaining", item.remaining], ["Capacity", item.quantity], ["Expiry", dateTime(item.endsAt)]]} />
+      <Facts facts={[["Status", label(item.state)], ["Discount", item.discountBps / 100 + "%"], ["Remaining", item.remaining], ["Capacity", item.quantity], ["Expiry", dateTime(item.endsAt)], ["Exclusive order attribution", item.exclusiveAttribution ? "Yes" : "No"]]} />
       <CopyLink value={item.distributionPath} label="Approved campaign link" />
       {item.state !== "CANCELLED" && <details><summary>Manage campaign capacity and availability</summary><Submit title="Save campaign change" onChange={reload} submit={form => {
         const action = form.get("action");
@@ -356,6 +356,7 @@ function Campaigns({ api }) {
         return { productType, productCode, accountSizes };
       });
       return write(api, "/campaigns", { discountBps: number(form, "discountBps"), eligibleProducts, audience: form.get("audience"),
+        exclusiveAttribution: form.get("exclusiveAttribution") === "on",
         quantity: number(form, "quantity"), perCustomerLimit: number(form, "perCustomerLimit"),
         startsAt: iso(form, "startsAt"), endsAt: iso(form, "endsAt"), distributionMode: form.get("distributionMode"),
       });
@@ -368,6 +369,7 @@ function Campaigns({ api }) {
       <Input name="startsAt" label="Starts (local time)" type="datetime-local" />
       <Input name="endsAt" label="Ends (local time)" type="datetime-local" />
       <Select name="distributionMode" label="Distribution" items={["SHARED_LINK", "VOUCHER"]} />
+      <label className="px-check"><input name="exclusiveAttribution" type="checkbox" />Give this eligible offer commission priority for its order</label>
     </Submit></details>}
   </AdminList>;
 }
