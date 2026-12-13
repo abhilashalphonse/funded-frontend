@@ -1,3 +1,5 @@
+import { Brand } from "../../partners/experience/components.jsx";
+import { launchTrader } from "../../partners/experience/trader.js";
 import React, { useState, useEffect, useMemo } from 'react';
 import ReactCountryFlag from "react-country-flag";
 import acg from '../../assets/ACG.png';
@@ -1070,7 +1072,7 @@ const navItems = [
  
 
 
-export default function Dashboard({ initialAccountId = "", initialTab = "overview", onInitialAccountConsumed = () => {}, onBack = () => {}, onNewChallenge = () => {}, onFreeTrial = () => {}, trialChecking = false, trialError = "" }) {
+export default function Dashboard({ initialAccountId = "", initialTab = "overview", onInitialAccountConsumed = () => {}, onBack = () => {}, onNewChallenge = () => {}, onFreeTrial = () => {}, trialChecking = false, trialError = "", partnerWorkspaceHref }) {
   const { user, signOut, getAccessToken } = useAuth();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState(initialTab);
@@ -1335,52 +1337,9 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
 
     setTraderLaunching(true);
 
-    let traderWindow = null;
-
     try {
-      // Open a real same-origin launch page synchronously from the user's
-      // click. This preserves popup safety while avoiding the confusing blank
-      // about:blank tab during federation/session creation.
-      const launchingUrl = new URL("/trader-launching", window.location.origin);
-      traderWindow = window.open(launchingUrl.toString(), "_blank");
-      if (!traderWindow) {
-        throw new Error("Your browser blocked the ACG Trader tab. Allow pop-ups for ACG Funded and try again.");
-      }
-
-      // Prevent the trading application from retaining a reference to the
-      // ACG Funded dashboard once the new tab is navigated cross-origin.
-      traderWindow.opener = null;
-
-      const token = await getAccessToken();
-      if (!token) throw new Error("Your ACG Funded session has expired.");
-
-      const response = await fetch(
-        `${API_URL}/api/customer/accounts/${encodeURIComponent(activeChallenge.accountId)}/trading-launch`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "x-acg-session-id": getAnalyticsSessionId(),
-          },
-        },
-      );
-
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok || !payload?.data?.launchUrl) {
-        throw new Error(payload?.message || "Unable to open ACG Trader.");
-      }
-
-      const launchUrl = new URL(payload.data.launchUrl, window.location.origin);
-      const federationTicket = launchUrl.searchParams.get("ticket") || launchUrl.searchParams.get("acg_ticket");
-      if (!federationTicket) {
-        throw new Error("ACG Trader launch session is missing its federation ticket.");
-      }
-
-      traderWindow.location.replace(launchUrl.toString());
+      await launchTrader(activeChallenge.accountId, getAccessToken);
     } catch (error) {
-      if (traderWindow && !traderWindow.closed) {
-        traderWindow.close();
-      }
       const launchMessage = error?.message || "Unable to open ACG Trader.";
       setLaunchError(launchMessage);
       void trackEvent("trader_launch_failed", {
@@ -1662,6 +1621,10 @@ export default function Dashboard({ initialAccountId = "", initialTab = "overvie
               )}
             </div>
 
+            {activeChallenge?.institutional?.displayName && <div className="text-zinc-300">
+              <Brand key={activeChallenge.institutional.brandingId} identity={activeChallenge.institutional} />
+            </div>}
+            {partnerWorkspaceHref && <a href={partnerWorkspaceHref} className="flex min-h-9 items-center rounded-lg border border-white/10 px-3 text-xs font-medium text-white hover:bg-white/5">Switch to Partner Portal</a>}
             <button
               type="button"
               onClick={handlePrimaryAccountAction}

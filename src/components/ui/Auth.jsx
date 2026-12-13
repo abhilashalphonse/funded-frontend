@@ -139,7 +139,7 @@ const GoogleMark = (
 /*  Login                                                               */
 /* ------------------------------------------------------------------ */
 
-function LoginForm({ onSwitchToSignup, initialEmail = "" }) {
+function LoginForm({ onSwitchToSignup, initialEmail = "", onAuthRedirect }) {
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [email, setEmail] = useState(initialEmail);
@@ -189,6 +189,7 @@ function LoginForm({ onSwitchToSignup, initialEmail = "" }) {
     setError("");
     setLoading(true);
     try {
+      onAuthRedirect?.();
       const { error: googleSignInError } = await signInWithGoogle();
       if (googleSignInError) throw googleSignInError;
     } catch (err) {
@@ -275,7 +276,7 @@ function LoginForm({ onSwitchToSignup, initialEmail = "" }) {
 /*  Signup                                                              */
 /* ------------------------------------------------------------------ */
 
-function SignupForm({ onSwitchToLogin, onVerificationRequired, initialEmail = "", lockEmail = false }) {
+function SignupForm({ onSwitchToLogin, onVerificationRequired, initialEmail = "", lockEmail = false, onAuthRedirect }) {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -298,6 +299,7 @@ function SignupForm({ onSwitchToLogin, onVerificationRequired, initialEmail = ""
     setLoading(true);
     try {
       const normalizedEmail = email.trim().toLowerCase();
+      onAuthRedirect?.();
       const { data, error: signUpError } = await signUp(normalizedEmail, password, {});
       if (signUpError) throw signUpError;
 
@@ -324,6 +326,7 @@ function SignupForm({ onSwitchToLogin, onVerificationRequired, initialEmail = ""
       window.sessionStorage.setItem("acg:authMode", "signup");
     }
     try {
+      onAuthRedirect?.();
       const { error: googleSignInError } = await signInWithGoogle();
       if (googleSignInError) throw googleSignInError;
     } catch (err) {
@@ -421,7 +424,7 @@ function SignupForm({ onSwitchToLogin, onVerificationRequired, initialEmail = ""
 /*  Email verification                                                  */
 /* ------------------------------------------------------------------ */
 
-function VerifyEmail({ email, onBackToLogin }) {
+function VerifyEmail({ email, onBackToLogin, onAuthRedirect }) {
   const { resendSignupVerification } = useAuth();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -433,6 +436,7 @@ function VerifyEmail({ email, onBackToLogin }) {
     setNotice("");
     setError("");
     try {
+      onAuthRedirect?.();
       const { error: resendError } = await resendSignupVerification(email);
       if (resendError) throw resendError;
       setNotice("Verification email sent again.");
@@ -497,7 +501,7 @@ function VerifyEmail({ email, onBackToLogin }) {
 /*  Root                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function Auth({ onBack = () => {}, initialView = "login", initialEmail = "", lockInitialEmail = false }) {
+export default function Auth({ onBack = () => {}, initialView = "login", initialEmail = "", lockInitialEmail = false, onAuthRedirect }) {
   const [view, setView] = useState(initialView);
   const [verificationEmail, setVerificationEmail] = useState("");
 
@@ -517,10 +521,11 @@ export default function Auth({ onBack = () => {}, initialView = "login", initial
       <div className="relative flex min-h-screen flex-col items-center justify-center px-4 py-16 sm:px-5 sm:py-20">
         <Card wide={view === "signup"}>
           {view === "login" ? (
-            <LoginForm onSwitchToSignup={() => setView("signup")} initialEmail={initialEmail} />
+            <LoginForm onSwitchToSignup={() => setView("signup")} initialEmail={initialEmail} onAuthRedirect={onAuthRedirect} />
           ) : view === "verify-email" ? (
             <VerifyEmail
               email={verificationEmail}
+              onAuthRedirect={onAuthRedirect}
               onBackToLogin={() => setView("login")}
             />
           ) : (
@@ -532,6 +537,7 @@ export default function Auth({ onBack = () => {}, initialView = "login", initial
               }}
               initialEmail={initialEmail}
               lockEmail={lockInitialEmail}
+              onAuthRedirect={onAuthRedirect}
             />
           )}
         </Card>

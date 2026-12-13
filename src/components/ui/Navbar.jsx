@@ -8,6 +8,7 @@ export default function Navbar({
   onDashboard = () => {},
   onGetStarted = () => {},
   showInstantAccounts = false,
+  partnersEnabled = false,
 }) {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -17,6 +18,7 @@ export default function Navbar({
     ...(showInstantAccounts ? [{ label: 'Instant Accounts', href: '#instant-accounts' }] : []),
     { label: 'How It Works', href: '#how-it-works' },
     { label: 'Rules', href: '/rules' },
+    ...(partnersEnabled ? [{ label: 'Partners', href: '/partners' }] : []),
     { label: 'Support', href: '#support' },
   ];
 
@@ -54,7 +56,7 @@ export default function Navbar({
           <img src={logo} width={80} alt="ACG Funded" />
         </a>
 
-        <div className="hidden md:flex items-center gap-6">
+        <div className="hidden md:flex items-center gap-3 lg:gap-6">
           {links.map(({ label, href }) => (
             <a
               key={href}
