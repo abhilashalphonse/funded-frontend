@@ -143,8 +143,12 @@ function Agreements({ api }) {
       ]} /></details>}
       {!item.publishedAt && <div className="px-stack">
         <Confirm submit={() => write(api, path + "/publish", {})} onChange={reload} message="Publish this immutable version without recording policy approval?">Publish agreement</Confirm>
-        {complete && <Submit title="Record approval and publish" submit={form => write(api, path + "/approve-policy", { approvalReference: text(form, "approvalReference") })} onChange={reload}>
+        {complete && <Submit title="Record approval and publish" submit={form => write(api, path + "/approve-policy", {
+          approvalReference: text(form, "approvalReference"), effectiveAt: iso(form, "effectiveAt"), rounding: text(form, "rounding"),
+        })} onChange={reload}>
           <Input name="approvalReference" label="Product-owner approval reference" maxLength={300} />
+          <Input name="effectiveAt" label="Approved effective date and time" type="datetime-local" />
+          <Select name="rounding" label="Approved rounding rule" items={["HALF_UP"]} />
         </Submit>}
       </div>}
     </article>;
@@ -369,7 +373,56 @@ function Campaigns({ api }) {
 }
 
 function Commerce({ api, extras, partnerId }) {
+  const [destinationMethod, setDestinationMethod] = useState("USDT");
   return <>
+    <h3>Verified settlement destinations</h3>
+    <AdminList api={api} path="/finance/destinations" empty="No verified destinations." render={(item, reload) => <article key={item.railReference} className="px-record">
+      <Facts facts={[["Destination", item.label], ["Currency", item.currency], ["Verification", item.verificationRef],
+        ["Reference", item.railReference], ["Revoked", item.revokedAt && dateTime(item.revokedAt)]]} />
+      {!item.revokedAt && <Submit title="Revoke destination" onChange={reload} submit={form =>
+        write(api, "/finance/destinations/" + pathPart(item.railReference) + "/revoke", { evidenceReference: text(form, "reference") })}>
+        <Input name="reference" label="Revocation evidence" maxLength={200} />
+      </Submit>}
+    </article>}>{reload => <details><summary>Register verified destination</summary>
+      <Submit title="Record verified destination" onChange={reload} submit={form => write(api, "/finance/destinations", {
+        method: destinationMethod, destination: destinationMethod === "USDT"
+          ? { walletAddress: text(form, "address"), network: "TRC20" }
+          : { beneficiaryName: text(form, "beneficiaryName"), ...(destinationMethod === "UPI"
+            ? { upiId: text(form, "upiId") }
+            : { accountNumber: text(form, "accountNumber"), ifsc: text(form, "ifsc"), bankName: text(form, "bankName") }) },
+        verificationReference: text(form, "reference"),
+      })}>
+        <Field label="Settlement method"><select value={destinationMethod} onChange={event => setDestinationMethod(event.target.value)}>
+          <option value="USDT">USDT (TRC20)</option><option value="BANK">Bank transfer (INR)</option><option value="UPI">UPI (INR)</option>
+        </select></Field>
+        {destinationMethod === "USDT" ? <Input name="address" label="Verified wallet address" maxLength={34} /> : <>
+          <Input name="beneficiaryName" label="Verified beneficiary name" maxLength={100} />
+          {destinationMethod === "UPI" ? <Input name="upiId" label="Verified UPI ID" maxLength={193} /> : <>
+            <Input name="accountNumber" label="Verified bank account number" inputMode="numeric" maxLength={20} />
+            <Input name="ifsc" label="Verified IFSC" maxLength={11} />
+            <Input name="bankName" label="Bank name" maxLength={100} required={false} />
+          </>}
+        </>}
+        <Input name="reference" label="Finance verification reference" maxLength={200} />
+      </Submit></details>}</AdminList>
+    <h3>Treasury conversion evidence</h3>
+    <AdminList api={api} path="/finance/treasury-quotes" empty="No treasury quotes." render={(item, reload) => <article key={item.quoteId} className="px-record">
+      <Facts facts={[["Reference", item.reference], ["State", label(item.status)], ["Expires", dateTime(item.expiresAt)]]} />
+      {item.status === "REVIEW" && <Submit title="Approve treasury quote" onChange={reload} submit={form =>
+        write(api, "/finance/treasury-quotes/" + pathPart(item.quoteId) + "/approve", { approvalReference: text(form, "reference") })}>
+        <Input name="reference" label="Independent quote approval reference" maxLength={200} />
+      </Submit>}
+    </article>}>{reload => <details><summary>Record a treasury rate</summary><Submit title="Record quote for review" onChange={reload}
+      submit={form => write(api, "/finance/treasury-quotes", {
+        railReference: text(form, "rail"), reference: text(form, "reference"), unitsNumerator: text(form, "numerator"),
+        unitsDenominator: text(form, "denominator"), expiresAt: iso(form, "expiresAt"),
+      })}>
+      <Input name="rail" label="Verified destination reference" />
+      <Input name="reference" label="Treasury rate evidence reference" maxLength={200} />
+      <Input name="numerator" label="USDT atomic-unit numerator" inputMode="numeric" pattern="[1-9][0-9]{0,14}" />
+      <Input name="denominator" label="USD minor-unit denominator" inputMode="numeric" pattern="[1-9][0-9]{0,14}" />
+      <Input name="expiresAt" label="Quote expiry" type="datetime-local" />
+    </Submit></details>}</AdminList>
     <h3>Settlement review</h3>
     <AdminList api={api} path="/settlements" empty="No settlements have been requested." render={(item, reload) => <article key={item.settlementId} className="px-record">
       <Facts facts={[["Settlement", item.settlementId], ["Status", label(item.state)], ["Amount", financialAmount(item)], ["Requested", dateTime(item.createdAt)]]} />
@@ -378,11 +431,26 @@ function Commerce({ api, extras, partnerId }) {
       })}>
         <Input name="decisionReference" label="Independent approval evidence" maxLength={200} />
       </Submit>}
+      {["REQUESTED", "APPROVED", "RECONCILIATION"].includes(item.state) && <Submit title="Record servicing action" onChange={reload}
+        submit={form => write(api, "/settlements/" + pathPart(item.settlementId) + "/service", {
+          action: text(form, "action"), evidenceReference: text(form, "reference"),
+        })}>
+        <Select name="action" label="Action" items={item.state === "REQUESTED" ? ["RELEASE"] : ["RECONCILE", "VERIFY_PAID"]} />
+        <Input name="reference" label="Verified transfer or decision reference" maxLength={200} />
+      </Submit>}
     </article>} />
     <h3>Attribution reconciliation</h3>
-    <AdminList api={api} path="/commerce-reconciliation" empty="No orders require attribution reconciliation." render={item => <article key={item._id} className="px-record">
+    <AdminList api={api} path="/commerce-reconciliation" empty="No orders require attribution reconciliation." render={(item, reload) => <article key={item._id} className="px-record">
       <Facts facts={[["Payment", item.paymentId], ["Product", label(item.productType)], ["Commission state", label(item.commissionStatus)],
         ["Reconciliation", item.reconciliation], ["Eligibility", item.eligibility], ["Paid", item.paidAt && dateTime(item.paidAt)]]} />
+      {item.reconciliation && <Submit title="Retry capacity reconciliation" onChange={reload} submit={form =>
+        write(api, "/payments/" + pathPart(item.paymentId) + "/reconcile", { decisionReference: text(form, "reference") })}>
+        <Input name="reference" label="Reconciliation decision reference" maxLength={200} />
+      </Submit>}
+      {item.paymentId && <Submit title="Apply verified reversal" onChange={reload} submit={form =>
+        write(api, "/payments/" + pathPart(item.paymentId) + "/reversals", { evidenceReference: text(form, "reference") })}>
+        <Input name="reference" label="Verified refund or chargeback reference" maxLength={200} />
+      </Submit>}
     </article>} />
     {extras?.readCommissionLedger && <CommissionLedger partnerId={partnerId} read={extras.readCommissionLedger} />}
   </>;
@@ -396,7 +464,7 @@ function Institution({ partnerId, buildApi, flags, proof, extras, onBack }) {
   const modules = [["agreement", "Agreements", Agreements], ["brand", "Branding", Branding], ["members", "Memberships", Memberships]];
   if (flags?.students) modules.push(["students", "Student allocations", Students]);
   if (flags?.promotions) modules.push(["campaign", "Campaigns", Campaigns]);
-  if (flags?.commerce) modules.push(["commerce", "Finance and attribution", Commerce]);
+  if (flags?.admin || flags?.commerce || flags?.settlements) modules.push(["commerce", "Finance and attribution", Commerce]);
   if (proof?.AdminCertificateOversight) modules.push(["certificates", "Certificates", proof.AdminCertificateOversight]);
   if (extras?.readAnalytics) modules.push(["analytics", "Institutional analytics", Analytics]);
   const Panel = modules.find(([id]) => id === section)?.[2] ?? Agreements;

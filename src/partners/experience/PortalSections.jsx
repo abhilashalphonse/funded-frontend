@@ -254,7 +254,7 @@ function Withdrawal({ api, instructions, onChange }) {
   }}>
     <h3>Request a withdrawal</h3>
     <Field label="Approved settlement destination"><select name="railReference" required>{instructions.destinations.map(item => <option key={item.railReference} value={item.railReference}>{item.label} · {item.currency}</option>)}</select></Field>
-    <Field label="Amount in the destination’s minor units"><input type="number" name="amountMinor" min="1" step="1" required /></Field>
+    <Field label="Amount in USD"><input type="number" name="amount" min="0.01" step="0.01" required /></Field>
     <div><button className="px-button" disabled={action.busy}>{action.busy ? "Requesting…" : "Request withdrawal"}</button></div>
     <ActionFeedback action={action} />
   </form>;

@@ -10,6 +10,8 @@ import PaymentPage from "./components/PaymentPage.jsx";
 import AdminDashboard from "./components/admin/AdminDashboard.jsx";
 import LegalPage, { getLegalPage } from "./components/ui/LegalPage.jsx";
 import RulesPage from "./components/ui/RulesPage.jsx";
+import PartnerRoutes, { partnerProof, usePartnerAdminExtras, usePartnerRelease, usePersonalPartnerLink } from "./partners/PartnerRoutes.jsx";
+import { clearPartnerReturn, clearReferral, partnerPath, partnerReturn, savedReferral } from "./partners/navigation.js";
 import { captureAttribution, getAnalyticsSessionId, getAttribution, trackEvent } from "./utils/analytics.js";
 
 import { INSTANT_PREVIEW_TIERS, INSTANT_PREVIEW_QUANTITIES, instantAccountsVisible } from "./utils/instantPreview.js";
@@ -137,14 +139,18 @@ function App() {
     return window.sessionStorage.getItem("acg:postPurchaseView") || "";
   });
   const { user, loading: authLoading, recoveryMode, getAccessToken } = useAuth();
+  const release = usePartnerRelease();
+  const adminExtras = usePartnerAdminExtras(getAccessToken);
+  const partnerWorkspaceHref = usePersonalPartnerLink(release?.portal && screen === "dashboard", user, getAccessToken);
+  const destination = partnerPath(window.location.pathname);
   const checkoutEmailHint = typeof window !== "undefined"
     ? new URLSearchParams(window.location.search).get("email") || window.sessionStorage.getItem("acg:lastCheckoutEmail") || ""
     : "";
   const authEmailHint = ["dashboard", "payment", "claim-purchase"].includes(postAuthScreen) ? checkoutEmailHint : "";
 
   useEffect(() => {
-    captureAttribution();
-  }, []);
+    if (!destination) captureAttribution();
+  }, [destination?.screen]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -164,6 +170,12 @@ function App() {
   useEffect(() => {
     if (screen !== "auth-callback" || authLoading || recoveryMode) return;
     if (user) {
+      const returnTo = partnerReturn();
+      if (returnTo) {
+        clearPartnerReturn();
+        window.location.replace(returnTo);
+        return;
+      }
       cleanAuthCallbackUrl();
       if (postAuthScreen !== "instant") setScreen("dashboard");
       return;
@@ -319,7 +331,7 @@ function App() {
     }
   };
 
-const currentPath = typeof window !== "undefined" ? window.location.pathname : "/";
+  const currentPath = typeof window !== "undefined" ? window.location.pathname : "/";
   const legalPage = getLegalPage(currentPath);
   const normalizedPath = currentPath.replace(/\/+$/, "") || "/";
   const isAdminPath = normalizedPath.startsWith("/admin");
@@ -338,14 +350,19 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
     return <RulesPage />;
   }
 
+  if (recoveryMode) return <ResetPassword onDone={() => setScreen("dashboard")} />;
+
+  if (destination) return <PartnerRoutes route={destination} release={release} />;
+
   if (isAdminPath) {
     if (!user) {
       return <Auth onBack={() => { window.location.href = "/"; }} initialView="login" />;
     }
-    return <AdminDashboard />;
+    if (!release && new URLSearchParams(window.location.search).get("page") === "partners") {
+      return <main className="p-8" role="status">Loading administration…</main>;
+    }
+    return <AdminDashboard partnersEnabled={release?.admin} partnerFlags={release} partnerProof={partnerProof} partnerAdminExtras={adminExtras} />;
   }
-
-  if (recoveryMode) return <ResetPassword onDone={() => setScreen("dashboard")} />;
 
   if (screen === "auth-callback") {
     return (
@@ -361,6 +378,7 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
   if (screen === "dashboard" && user) {
     return (
       <Dashboard
+        partnerWorkspaceHref={partnerWorkspaceHref}
         initialAccountId={postPurchaseAccountId}
         initialTab={initialDashboardView === "payouts" ? "billing" : "overview"}
         onInitialAccountConsumed={() => setPostPurchaseAccountId("")}
@@ -405,6 +423,7 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
   if (screen === "builder") {
     return (
       <BuildChallenge
+        partnerReferral={builderMode === "paid" ? savedReferral() : undefined}
         onSelectPlan={builderMode === "trial" ? handleStartTrial : handleSelectPlan}
         onBack={() => setScreen(user ? "dashboard" : "homepage")}
         instant={builderMode === "paid" ? instant : undefined}
@@ -418,6 +437,8 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
   if (screen === "payment") {
     return (
       <PaymentPage
+        partnerReferral={savedReferral()}
+        instantPartnerCheckoutEnabled={Boolean(release?.promotions)}
         plan={selectedPlan}
         instantSelection={isInstantCheckout ? pendingInstant : undefined}
         onBack={() => {
@@ -438,6 +459,7 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
           setScreen("homepage");
         }}
         onDashboard={(accountId = "") => {
+          clearReferral();
           if (isInstantCheckout) {
             clearInstantSelection();
             setPendingInstant(null);
@@ -495,6 +517,8 @@ const currentPath = typeof window !== "undefined" ? window.location.pathname : "
 
   return (
     <Homepage
+      partnersEnabled={Boolean(release?.publicPage)}
+      partnerReferral={savedReferral()}
       onSignIn={() => setScreen("auth")}
       instant={instant}
       onDashboard={openDashboard}

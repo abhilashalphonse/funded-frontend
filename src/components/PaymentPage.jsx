@@ -3,7 +3,7 @@ import { motion } from "framer-motion";
 import { Loader2, ChevronLeft, Lock, Mail, Check, AlertCircle, Bitcoin, QrCode, LogIn, Wallet } from "lucide-react";
 import logo from "../assets/ACG.png";
 import { useAuth } from "../AuthContext.jsx";
-import useInstantCheckout, { instantLiveCheckout } from "./useInstantCheckout.js";
+import useInstantCheckout, { instantLiveCheckout, recoverInstantCheckout } from "./useInstantCheckout.js";
 import { getInstantPreview, instantCheckoutEnabled } from "../utils/instantPreview.js";
 import { getAnalyticsSessionId, getAttribution, trackEvent } from "../utils/analytics.js";
 import { PromotionBoundary, PromotionSummary } from "../partners/experience/Promotion.jsx";
@@ -822,17 +822,36 @@ function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard, promo
 export default function PaymentPage({ instantSelection, partnerReferral, instantPartnerCheckoutEnabled = false, ...props }) {
   const { user, getAccessToken } = useAuth();
   const isInstant = instantSelection !== undefined;
-  const referral = partnerReferral || props.plan?.partnerReferral;
+  const referral = partnerReferral === undefined ? props.plan?.partnerReferral : partnerReferral;
   const product = useMemo(() => isInstant
     ? instantSelection && { productType: "INSTANT", allocationUsd: instantSelection.allocation, accountCount: instantSelection.accountCount }
     : props.plan && { productType: "CHALLENGE", challengeDefinition: props.plan.challengeDefinition, commercialConfig: props.plan.commercialConfig },
     [isInstant, instantSelection, props.plan]);
   const returningPayment = new URLSearchParams(window.location.search).has("payment");
+  const recoveryKey = isInstant && instantSelection && referral?.campaignId && user?.id && instantCheckoutEnabled
+    ? JSON.stringify([user.id, instantSelection.allocation, instantSelection.accountCount]) : null;
+  const [recovery, setRecovery] = useState(null);
+  const [retryRecovery, setRetryRecovery] = useState(0);
+  useEffect(() => {
+    if (!recoveryKey) return undefined;
+    const [customerId, allocation, accountCount] = JSON.parse(recoveryKey);
+    const controller = new AbortController();
+    recoverInstantCheckout({ allocation, accountCount, customerId, getAccessToken, signal: controller.signal })
+      .then(order => { if (!controller.signal.aborted) setRecovery({ key: recoveryKey, order }); })
+      .catch(error => { if (!controller.signal.aborted) setRecovery({ key: recoveryKey, error }); });
+    return () => controller.abort();
+  }, [recoveryKey, retryRecovery, getAccessToken]);
   const render = context => isInstant
     ? <InstantCheckout key={JSON.stringify([user?.id, instantSelection, context.promotion?.quoteId, context.confirmStandard])}
         selection={instantSelection} user={user} {...props} {...context} />
     : <ChallengeCheckout key={context.promotion?.quoteId || (context.confirmStandard ? "confirmed-standard" : undefined)} {...props} {...context} />;
   if (!referral || !product || returningPayment || (isInstant && !instantCheckoutEnabled)) return render({});
+  if (recoveryKey && recovery?.key !== recoveryKey) return <CheckoutCard><p role="status">Checking for an existing Instant order…</p></CheckoutCard>;
+  if (recoveryKey && recovery.order) return render({});
+  if (recoveryKey && recovery.error) return <CheckoutCard>
+    <p role="alert">{recovery.error.message}</p>
+    <PaymentButton onClick={() => { setRecovery(null); setRetryRecovery(value => value + 1); }}>Retry order lookup</PaymentButton>
+  </CheckoutCard>;
   const availableReferral = isInstant && !instantPartnerCheckoutEnabled
     ? { ...referral, attributionRef: undefined, ...(referral.campaignId && { unavailable: {
       code: "PARTNER_PRODUCT_CLOSED", message: "Institutional promotions for Instant Accounts are currently unavailable.",
