@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import InstantWithdrawalDetails from "../payouts/InstantWithdrawalDetails.jsx";
-import { instantLiveEnabled, withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement } from "../payouts/instantWithdrawalPresentation.js";
+import { withdrawalGuaranteeMessage, withdrawalNetwork, withdrawalState, withdrawalSettlement, withdrawalUsd } from "../payouts/instantWithdrawalPresentation.js";
 
 const endpoint = "/payouts/instant";
 const quiet = "min-h-10 rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300 hover:bg-white/5 disabled:opacity-40";
@@ -11,6 +11,7 @@ const input = "mt-1 block min-h-10 w-full rounded-lg border border-white/10 bg-[
 export default function InstantWithdrawalReview({ adminFetch }) {
   const [rows, setRows] = useState([]);
   const [detail, setDetail] = useState(null);
+  const [configuration, setConfiguration] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
@@ -25,6 +26,11 @@ export default function InstantWithdrawalReview({ adminFetch }) {
 
   useEffect(() => {
     const controller = new AbortController();
+    void adminFetch(endpoint + "/configuration", { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setConfiguration(result);
+    }).catch(failure => {
+      if (!controller.signal.aborted && failure.status !== 404) setError(failure.message);
+    });
     void adminFetch(endpoint, { signal: controller.signal }).then(result => {
       if (controller.signal.aborted) return;
       setRows(result);
@@ -88,22 +94,48 @@ export default function InstantWithdrawalReview({ adminFetch }) {
     if (detail) void open(detail.withdrawalId);
   }
 
-  if (unavailable) return null;
+  const offer = configuration?.usdt;
+  if (unavailable && !offer && !error) return null;
+  const usdtRate = offer && Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(Number(offer.usdMicrosPerUsdt) / 1_000_000);
+  const bankTransfer = detail?.method === "UPI" || detail?.method === "BANK";
 
   return (
     <section className="space-y-4 rounded-xl border border-white/10 bg-[#111] p-4 text-white sm:p-5" aria-labelledby="finance-instant-title">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs text-zinc-400">ACG Rewards{instantLiveEnabled ? '' : ' · Staging'}</p>
+          <p className="text-xs text-zinc-400">ACG Rewards{configuration?.environment === "staging" ? " · Staging" : ""}</p>
           <h2 id="finance-instant-title" className="mt-1 text-lg font-semibold">Instant withdrawal review</h2>
         </div>
         <button type="button" className={quiet} disabled={loading || busy} onClick={refresh} aria-label="Refresh Instant withdrawal review">
           <RefreshCw size={15} aria-hidden="true" />
         </button>
       </div>
+      {offer && (
+        <div className="space-y-3 rounded-lg border border-white/10 bg-black/20 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold">USDT payout configuration</h3>
+            <span className="text-xs text-zinc-400">{configuration.executionOpen ? "Manual execution" : "Manual execution · New withdrawals paused"}</span>
+          </div>
+          <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-3">
+            {[
+              ["Source wallet", offer.sourceLabel ? offer.sourceLabel + " · " + offer.source : offer.source],
+              ["Network", withdrawalNetwork(offer.chainId) + " · TRC20"],
+              ["Quote version", offer.version],
+              ["Withdrawal limits", withdrawalUsd(offer.minCents) + " minimum · " + (offer.maxCents == null ? "Maximum pending approval" : withdrawalUsd(offer.maxCents) + " maximum")],
+              ["Customer fee", withdrawalUsd(offer.feeCents)],
+              ["Settlement rate", usdtRate + " USD per USDT"],
+            ].map(([label, value]) => (
+              <div className="min-w-0" key={label}>
+                <dt className="text-xs text-zinc-400">{label}</dt>
+                <dd className="mt-1 break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
       {error && <p role="alert" className="rounded-lg border border-rose-400/20 bg-rose-400/5 p-3 text-sm text-rose-200">{error}</p>}
       {notice && <p role="status" className="text-sm text-emerald-300">{notice}</p>}
-      {loading ? (
+      {unavailable ? null : loading ? (
         <p role="status" className="text-sm text-zinc-400">Loading the withdrawal queue…</p>
       ) : rows.length ? (
         <ul className="max-h-60 divide-y divide-white/10 overflow-y-auto rounded-lg border border-white/10">
@@ -175,7 +207,7 @@ export default function InstantWithdrawalReview({ adminFetch }) {
             }}>
               <p className="text-sm text-zinc-400">{detail.method ? "Send the approved transfer manually, then record its reference." : "Use Finance’s signing tool for the approved transfer and record its transaction ID."}</p>
               <label className="block text-xs text-zinc-400">
-                {detail.method ? "Bank transfer reference" : "TRON transaction ID"}
+                {bankTransfer ? "UTR" : detail.method ? "Bank transfer reference" : "TRON transaction ID"}
                 <input value={transactionId} onChange={event => setTransactionId(event.target.value)} className={input + " font-mono"} spellCheck={false} autoComplete="off" disabled={busy} />
               </label>
               <button type="submit" className={primary} disabled={busy || (detail.method ? !transactionId.trim() : !/^[0-9a-f]{64}$/i.test(transactionId.trim()))}>

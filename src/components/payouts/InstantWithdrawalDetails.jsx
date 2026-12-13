@@ -9,11 +9,14 @@ export default function InstantWithdrawalDetails({ details, finance = false }) {
       ["Wallet debit", withdrawalUsd(details.amountCents)],
       ["Recipient receives", withdrawalSettlement(details)],
       ...(details.fxRate && details.settlementCurrency === "INR"
-        ? [["Locked rate", `1 USD = ${details.fxRate} INR`]] : []),
+        ? [["Locked rate", `1 USD = ${details.fxRate} INR`],
+          ...(finance && details.quoteDate ? [["FX quote date", details.quoteDate]] : []),
+          ...(finance && details.quoteSource ? [["FX source", details.quoteSource === "frankfurter" ? "Frankfurter" : details.quoteSource]] : [])]
+        : []),
       ...(finance && details.destinationDetails
         ? method.fields.map(([key, label]) => [label, details.destinationDetails[key]])
         : [["Destination", details.maskedDestination?.destination]]),
-      ...(details.transferReference ? [["Transfer reference", details.transferReference]] : []),
+      ...(details.transferReference ? [[finance && ["UPI", "BANK"].includes(details.method) ? "UTR" : "Transfer reference", details.transferReference]] : []),
       ...(details.providerFeePaidCents != null ? [["Fee paid by ACG", withdrawalSettlement({ ...details, settlementCents: details.providerFeePaidCents })]] : []),
     ];
     return (
@@ -57,8 +60,21 @@ export default function InstantWithdrawalDetails({ details, finance = false }) {
           </div>
           <div className="min-w-0 sm:col-span-2">
             <dt className="text-xs text-zinc-400">Approved source wallet</dt>
+            {details.sourceLabel && <dd className="mt-1 font-medium text-white">{details.sourceLabel}</dd>}
             <dd className="mt-1 break-all font-mono text-xs leading-5 text-white">{details.source}</dd>
           </div>
+          {details.intakeVersion && (
+            <div className="min-w-0">
+              <dt className="text-xs text-zinc-400">Quote version</dt>
+              <dd className="mt-1 break-words text-white">{details.intakeVersion}</dd>
+            </div>
+          )}
+          {details.usdMicrosPerUsdt && (
+            <div className="min-w-0">
+              <dt className="text-xs text-zinc-400">Settlement rate</dt>
+              <dd className="mt-1 text-white">{Number(details.usdMicrosPerUsdt) / 1_000_000} USD per USDT</dd>
+            </div>
+          )}
           <div className="min-w-0 sm:col-span-2">
             <dt className="text-xs text-zinc-400">Token contract</dt>
             <dd className="mt-1 break-all font-mono text-xs leading-5 text-white">{details.tokenContract}</dd>

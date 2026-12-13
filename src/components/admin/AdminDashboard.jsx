@@ -1328,7 +1328,7 @@ export default function AdminDashboard() {
 
     return (
       <div className="space-y-4">
-        {instantWithdrawalsEnabled && canOperate("FINANCE_WRITE") && <InstantWithdrawalReview adminFetch={adminFetch} />}
+        {canOperate("FINANCE_WRITE") && <InstantWithdrawalReview adminFetch={adminFetch} />}
         <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-5">
           <Kpi label="Requested (page)" value={requested} detail="Awaiting payout review" />
           <Kpi label="Review / Approved (page)" value={reviewing} detail="Operator attention" />
