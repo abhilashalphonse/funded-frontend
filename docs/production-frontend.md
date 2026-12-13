@@ -8,3 +8,5 @@
 4. Record the result in the release handoff. Run an authorized browser smoke on the public hostname. Check the account builder, signed-in dashboard, and handoff from an existing account to Trader. Confirm Instant checkout remains closed when the release is closed. Keep this verification charge-free.
 
 A correct deployment target, matching public asset, and working customer flow are required for acceptance. If rollback is needed, select the recorded prior successful Pages production deployment and verify the restored public assets and customer flow. Backend or data recovery follows the separate OVH procedure.
+
+Retain the deployment URL, verification output and the browser smoke result with the release. Preview and fallback URLs are tracked separately in the infrastructure dependency audit.
