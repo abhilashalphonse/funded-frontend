@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity, BarChart3, ChevronRight, Gauge, LayoutDashboard, LifeBuoy, LogOut, Menu, RefreshCw, Search, Settings2, ShieldAlert, Users, WalletCards, X
 } from "lucide-react";
@@ -10,6 +10,8 @@ import InstantRewardRiskReview, { InstantScalingReview } from "./InstantRewardRi
 import AdminDataGrid from "./AdminDataGrid.jsx";
 import { pageRange } from "./adminGridModel.js";
 import { instantWithdrawalsEnabled } from "../payouts/instantWithdrawalPresentation.js";
+
+const PartnersAdmin = lazy(() => import("../../partners/experience/PartnersAdmin.jsx"));
 
 const API_URL = import.meta.env.VITE_API_URL || "";
 
@@ -89,6 +91,7 @@ const TITLES = {
   products: ["Challenge Products", "Published challenge definitions and versions"],
   pricing: ["Pricing", "Commercial pricing configuration"],
   platforms: ["Trading Platforms", "Available trading integrations"],
+  partners: ["ACG Partners", "Institutional partnerships, approved terms and operations"],
   affiliates: ["Affiliates", "Acquisition partners, attributed sales and commissions"],
   admins: ["Admin Users", "Accounts authorized to operate the admin dashboard"],
   audit: ["Audit Log", "Immutable record of privileged admin actions"],
@@ -515,10 +518,10 @@ function PayoutActionModal({ action, payout, onClose, onConfirm, busy }) {
   );
 }
 
-export default function AdminDashboard() {
+export default function AdminDashboard({ partnersEnabled = false, partnerFlags, partnerProof, partnerAdminExtras } = {}) {
   const { user, getAccessToken, signOut } = useAuth();
   const initialPage = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("page") || "overview" : "overview";
-  const [page, setPage] = useState(TITLES[initialPage] ? initialPage : "overview");
+  const [page, setPage] = useState(TITLES[initialPage] && (initialPage !== "partners" || partnersEnabled) ? initialPage : "overview");
   const [data, setData] = useState(null);
   const [system, setSystem] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -588,6 +591,7 @@ export default function AdminDashboard() {
     const q = search.trim() ? `&q=${encodeURIComponent(search.trim())}` : "";
     const s = status ? `&status=${encodeURIComponent(status)}` : "";
     const p = `&page=${listPage}`;
+    if (page === "partners") return null;
     if (page === "overview") return "/overview";
     if (page === "users") return `/users?limit=${listLimit}${p}${q}${s}`;
     if (page === "challenges") return `/challenges?limit=${listLimit}${p}${q}${s}`;
@@ -618,6 +622,7 @@ export default function AdminDashboard() {
 
   const load = useCallback(async () => {
     const requestId = ++loadSequence.current;
+    if (!endpoint) return;
     setLoading(true);
     setError("");
     try {
@@ -864,7 +869,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const toolbar = !["overview", "risk", "breaches", "funnel", "revenue", "launch-readiness", "jobs", "integrations", "errors", "refunds", "products", "pricing", "platforms", "affiliates", "admins", "audit"].includes(page);
+  const toolbar = !["partners", "overview", "risk", "breaches", "funnel", "revenue", "launch-readiness", "jobs", "integrations", "errors", "refunds", "products", "pricing", "platforms", "affiliates", "admins", "audit"].includes(page);
 
 
   const sendHumanSupportReply = async () => {
@@ -1640,6 +1645,11 @@ export default function AdminDashboard() {
           })}
           <div className="my-5 border-t border-white/[0.08]" />
           <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-zinc-500">Administration</p>
+          {partnersEnabled && adminIdentity?.role === "SUPER_ADMIN" && <button type="button" onClick={() => changePage("partners")}
+            aria-current={page === "partners" ? "page" : undefined}
+            className={`mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${page === "partners" ? "bg-white text-black" : "text-zinc-400 hover:bg-white/[0.06] hover:text-white"}`}>
+            <Users size={16} /><span>ACG Partners</span>
+          </button>}
           {NAV.filter(item => item.id === "integrations" && canOperate("SYSTEM_WRITE")).map(item => {
             const Icon = item.icon;
             const active = workspaceId === item.id;
@@ -1661,7 +1671,7 @@ export default function AdminDashboard() {
             <div className="min-w-0"><h1 className="truncate text-[15px] font-semibold text-white sm:text-[17px]">{NAV.find(item => item.id === workspaceId)?.label || TITLES[page]?.[0]}</h1><p className="hidden truncate text-[11px] text-zinc-500 sm:block">{TITLES[page]?.[1]}</p></div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={load} className="flex size-10 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-400 hover:text-white" aria-label="Refresh admin data"><RefreshCw size={16} /></button>
+            {page !== "partners" && <button onClick={load} className="flex size-10 items-center justify-center rounded-lg border border-white/[0.08] text-zinc-400 hover:text-white" aria-label="Refresh admin data"><RefreshCw size={16} /></button>}
 
             <div className="hidden max-w-[220px] truncate rounded-lg border border-white/[0.08] px-3 py-2 text-[11px] text-zinc-500 sm:block">{adminIdentity?.role ? `${adminIdentity.role} · ` : ""}{user?.email}</div>
           </div>
@@ -1704,7 +1714,11 @@ export default function AdminDashboard() {
               <button type="button" onClick={() => setOperationNotice(null)} aria-label="Dismiss operation notice" className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/10"><X size={14} /></button>
             </div>
           )}
-          {renderContent()}
+          {page === "partners" ? partnersEnabled && adminIdentity?.role === "SUPER_ADMIN" ? (
+            <Suspense fallback={<Loading />}>
+              <PartnersAdmin key={user?.id} getAccessToken={getAccessToken} flags={partnerFlags} proof={partnerProof} extras={partnerAdminExtras} />
+            </Suspense>
+          ) : <p role="status" className="text-sm text-zinc-400">ACG Partners administration is unavailable for this account.</p> : renderContent()}
         </main>
       </div>
 

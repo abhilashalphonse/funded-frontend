@@ -3,9 +3,11 @@ import { motion } from "framer-motion";
 import { Loader2, ChevronLeft, Lock, Mail, Check, AlertCircle, Bitcoin, QrCode, LogIn, Wallet } from "lucide-react";
 import logo from "../assets/ACG.png";
 import { useAuth } from "../AuthContext.jsx";
-import useInstantCheckout, { instantLiveCheckout } from "./useInstantCheckout.js";
+import useInstantCheckout, { instantLiveCheckout, recoverInstantCheckout } from "./useInstantCheckout.js";
 import { getInstantPreview, instantCheckoutEnabled } from "../utils/instantPreview.js";
 import { getAnalyticsSessionId, getAttribution, trackEvent } from "../utils/analytics.js";
+import { PromotionBoundary, PromotionSummary } from "../partners/experience/Promotion.jsx";
+import { promotionMayFallBack } from "../partners/experience/promotionQuote.js";
 import { checkoutPriceMatches, isRefreshableCheckoutError, validCheckoutQuote } from "../utils/checkoutQuote.js";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
@@ -51,7 +53,7 @@ function OrderTotal({ children }) {
   </div>;
 }
 
-function ChallengeSummary({ plan }) {
+function ChallengeSummary({ plan, promotion }) {
   const definition = plan.challengeDefinition;
   const rules = definition?.rules || {};
   const isTwoStep = definition?.step === "2step";
@@ -77,10 +79,10 @@ function ChallengeSummary({ plan }) {
         <Row label="Profit Split" value={`${plan.commercialConfig?.profitSplit ?? 80}%`} />
       </div>
 
-      <div className="mt-6 border-t border-white/[0.06] pt-5">
+      {!promotion && <div className="mt-6 border-t border-white/[0.06] pt-5">
         <div className="flex items-center justify-between text-sm text-zinc-400"><span>Challenge</span><span className="text-white">{formatMoney(total, plan.pricingPreview?.currency === "USD" ? { symbol: "$" } : plan.currency)}</span></div>
         <OrderTotal>{formatMoney(total)}</OrderTotal>
-      </div>
+      </div>}
     </CheckoutCard>
   );
 }
@@ -195,7 +197,7 @@ function openUpiPaymentWindow() {
   return paymentWindow;
 }
 
-function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSignIn, getAccessToken, isAuthenticated = false, onDashboard, onSetupAccount, onPriceChanged }) {
+function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSignIn, getAccessToken, isAuthenticated = false, onDashboard, onSetupAccount, onPriceChanged, promotion, referralRef, onPromotionFailure }) {
   const [method, setMethod] = useState("UPI");
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [status, setStatus] = useState(STATUS.IDLE);
@@ -224,18 +226,26 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
 
     const loadQuote = async () => {
       try {
+        const token = promotion ? await getAccessToken() : null;
+        if (promotion && !token) throw new Error("Sign in again to verify the institutional offer.");
         const response = await fetch(`${API_URL}/api/payments/upi/quote`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
           body: JSON.stringify({
             challengeDefinition: definition,
             commercialConfig: commercial,
+            ...(promotion && { quoteId: promotion.quoteId }),
           }),
         });
         const payload = await response.json().catch(() => ({}));
         if (!active) return;
         if (!response.ok || !payload?.data) {
-          throw new Error(payload?.message || "Unable to calculate the INR amount.");
+          const error = Object.assign(new Error(payload?.message || "Unable to calculate the INR amount."), { code: payload?.code });
+          if (promotion && promotionMayFallBack(error)) {
+            onPromotionFailure(error);
+            return;
+          }
+          throw error;
         }
 
         if (payload.data.available === false) {
@@ -251,6 +261,10 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
           return;
         }
 
+        if (promotion && (payload.data.commerceQuote?.quoteId !== promotion.quoteId
+          || payload.data.commerceQuote?.price?.amountMinor !== promotion.price.amountMinor)) {
+          throw new Error("The UPI quote could not be matched to the institutional offer.");
+        }
         if (!payload.data.providerAmount || !payload.data.quoteToken) {
           throw new Error("Unable to calculate the INR amount.");
         }
@@ -269,7 +283,7 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
 
     void loadQuote();
     return () => { active = false; };
-  }, [definition, commercial, upiQuoteRevision]);
+  }, [definition, commercial, upiQuoteRevision, promotion, getAccessToken, onPromotionFailure]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -341,6 +355,10 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
 
   const createPayment = async () => {
     if (!canSubmit) return;
+    if (promotion && Date.parse(promotion.expiresAt) <= Date.now()) {
+      onPromotionFailure(Object.assign(new Error("Your institutional offer expired. Review the current price to continue."), { code: "PARTNER_QUOTE_EXPIRED" }));
+      return;
+    }
     const isUpi = method === "UPI";
     if (isUpi && (!upiQuote?.expiresAt || Date.now() >= Number(upiQuote.expiresAt))) {
       setUpiQuote(null);
@@ -364,6 +382,7 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
     }, { entryIntent: "paid" });
     try {
       const token = await getAccessToken?.().catch(() => null);
+      if (promotion && !token) throw new Error("Sign in again to pay with this institutional offer.");
       const response = await fetch(`${API_URL}${isUpi ? "/api/payments/upi/create" : "/api/payments/crypto/create"}`, {
         method: "POST",
         headers: {
@@ -377,6 +396,8 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
           commercialConfig: commercial,
           confirmedPrice: amount,
           confirmedPricingVersion: plan.pricingPreview?.pricingVersion,
+          ...(promotion && { quoteId: promotion.quoteId }),
+          ...(token && referralRef && { referralRef }),
           ...(isUpi ? { quoteToken: upiQuote?.quoteToken } : { paymentMethod: method }),
           analyticsSessionId: getAnalyticsSessionId(),
           attribution: getAttribution(),
@@ -406,6 +427,10 @@ function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSig
     } catch (error) {
       if (typeof paymentWindow !== "undefined" && paymentWindow && !paymentWindow.closed) paymentWindow.close();
       setStatus(STATUS.IDLE);
+      if (promotion && promotionMayFallBack(error)) {
+        onPromotionFailure(error);
+        return;
+      }
       if (["CHECKOUT_PRICE_CHANGED", "CHECKOUT_PRICE_CONFIRMATION_REQUIRED", "INVALID_CHALLENGE_CONFIGURATION"].includes(error.code)) {
         onPriceChanged?.();
       } else if (isUpi && isRefreshableCheckoutError(error.code)) {
@@ -765,8 +790,8 @@ function InstantPaymentForm({ quote, email, sending, error, onSubmit, onRefreshQ
   </CheckoutCard>;
 }
 
-function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard }) {
-  const checkout = useInstantCheckout(selection || {});
+function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard, promotion, referralRef, onPromotionFailure }) {
+  const checkout = useInstantCheckout({ ...selection, ...(promotion && { quoteId: promotion.quoteId }), ...(referralRef && { referralRef }), onPromotionFailure });
   const { view, order } = checkout;
   let payment;
   if (!selection) {
@@ -777,6 +802,8 @@ function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard }) {
     payment = <CheckoutCard><h2 className="text-xl font-semibold text-white">Sign in to continue</h2><p className="mt-2 text-sm text-zinc-400">Sign in or create an ACG Funded account to complete your Instant order.</p><div className="mt-4"><PaymentButton onClick={onSignIn}>Sign in or create an account</PaymentButton></div></CheckoutCard>;
   } else if (order) {
     payment = <InstantPaymentStatus checkout={checkout} onDashboard={onDashboard} />;
+  } else if (promotion && view.quote && (view.quote.commerceQuote?.quoteId !== promotion.quoteId || view.quote.priceUsdCents !== promotion.price.amountMinor)) {
+    payment = <CheckoutCard><p role="alert">The payment quote could not be matched to the institutional offer.</p></CheckoutCard>;
   } else if (view.quote) {
     payment = <InstantPaymentForm key={[view.quote.termsDigest, view.quote.pricingVersion, view.quote.priceUsdCents, view.quote.upiQuote?.quoteToken].join(":")} quote={view.quote} email={user.email || ""} sending={checkout.sending} error={checkout.error} onSubmit={checkout.submit} onRefreshQuote={checkout.refreshQuote} />;
   } else if (view.status === "error") {
@@ -786,21 +813,60 @@ function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard }) {
   }
   return <CheckoutLayout
     instant onBack={onBack} onSignIn={onSignIn} userEmail={user?.email || ""}
-    summary={<InstantOrderSummary selection={selection} quote={view.quote} order={order} user={user} />}
+    summary={<>{promotion && !order && <PromotionSummary quote={promotion} />}<InstantOrderSummary selection={selection} quote={view.quote} order={order} user={user} /></>}
     payment={payment}
   />;
 }
 
 
-export default function PaymentPage({ instantSelection, ...props }) {
-  const { user } = useAuth();
-  if (instantSelection !== undefined) {
-    return <InstantCheckout key={JSON.stringify([user?.id, instantSelection])} selection={instantSelection} user={user} {...props} />;
+export default function PaymentPage({ instantSelection, partnerReferral, instantPartnerCheckoutEnabled, ...props }) {
+  const { user, getAccessToken } = useAuth();
+  const isInstant = instantSelection !== undefined;
+  const referral = partnerReferral === undefined ? props.plan?.partnerReferral : partnerReferral;
+  const product = useMemo(() => isInstant
+    ? instantSelection && { productType: "INSTANT", allocationUsd: instantSelection.allocation, accountCount: instantSelection.accountCount }
+    : props.plan && { productType: "CHALLENGE", challengeDefinition: props.plan.challengeDefinition, commercialConfig: props.plan.commercialConfig },
+    [isInstant, instantSelection, props.plan]);
+  const returningPayment = new URLSearchParams(window.location.search).has("payment");
+  const recoveryKey = isInstant && instantSelection && referral?.campaignId && user?.id && instantCheckoutEnabled
+    ? JSON.stringify([user.id, instantSelection.allocation, instantSelection.accountCount]) : null;
+  const [recovery, setRecovery] = useState(null);
+  const [retryRecovery, setRetryRecovery] = useState(0);
+  useEffect(() => {
+    if (!recoveryKey) return undefined;
+    const [customerId, allocation, accountCount] = JSON.parse(recoveryKey);
+    const controller = new AbortController();
+    recoverInstantCheckout({ allocation, accountCount, customerId, getAccessToken, signal: controller.signal })
+      .then(order => { if (!controller.signal.aborted) setRecovery({ key: recoveryKey, order }); })
+      .catch(error => { if (!controller.signal.aborted) setRecovery({ key: recoveryKey, error }); });
+    return () => controller.abort();
+  }, [recoveryKey, retryRecovery, getAccessToken]);
+  const render = context => isInstant
+    ? <InstantCheckout key={JSON.stringify([user?.id, instantSelection, context.promotion?.quoteId, context.confirmStandard])}
+        selection={instantSelection} user={user} {...props} {...context} />
+    : <ChallengeCheckout key={context.promotion?.quoteId || (context.confirmStandard ? "confirmed-standard" : undefined)} {...props} {...context} />;
+  if (!referral || !product || returningPayment || (isInstant && !instantCheckoutEnabled)) return render({});
+  if (recoveryKey && recovery?.key !== recoveryKey) return <CheckoutCard><p role="status">Checking for an existing Instant order…</p></CheckoutCard>;
+  if (recoveryKey && recovery.order) return render({});
+  if (recoveryKey && recovery.error) return <CheckoutCard>
+    <p role="alert">{recovery.error.message}</p>
+    <PaymentButton onClick={() => { setRecovery(null); setRetryRecovery(value => value + 1); }}>Retry order lookup</PaymentButton>
+  </CheckoutCard>;
+  if (isInstant && referral.campaignId && instantPartnerCheckoutEnabled == null) {
+    return <CheckoutCard><p role="status">Checking offer availability…</p></CheckoutCard>;
   }
-  return <ChallengeCheckout {...props} />;
+  const availableReferral = isInstant && referral.campaignId && !instantPartnerCheckoutEnabled
+    ? { ...referral, unavailable: {
+      code: "PARTNER_PRODUCT_CLOSED", message: "Institutional promotions for Instant Accounts are currently unavailable.",
+    } }
+    : referral;
+  return <PromotionBoundary key={JSON.stringify([user?.id, availableReferral.campaignId, availableReferral.voucherCode, product])}
+    referral={availableReferral} product={product} user={user} getAccessToken={getAccessToken} onSignIn={props.onSignIn}>
+    {render}
+  </PromotionBoundary>;
 }
 
-function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashboard = () => {}, onSetupAccount = () => {}, onSignIn = () => {} }) {
+function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashboard = () => {}, onSetupAccount = () => {}, onSignIn = () => {}, promotion, referralRef, confirmStandard, onPromotionFailure }) {
   const { user, getAccessToken } = useAuth();
   const [email, setEmail] = useState(user?.email || "");
 
@@ -824,22 +890,35 @@ function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashb
     setPriceAccepted(false);
     const load = async () => {
       try {
+        const token = promotion ? await getAccessToken() : null;
+        if (promotion && !token) throw new Error("Sign in again to verify the institutional offer.");
         const response = await fetch(`${API_URL}/api/payments/quote`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
           cache: "no-store",
           body: JSON.stringify({
             challengeDefinition: plan.challengeDefinition,
             commercialConfig: plan.commercialConfig,
+            ...(promotion && { quoteId: promotion.quoteId }),
           }),
         });
         const payload = await response.json().catch(() => ({}));
         if (!response.ok || !validCheckoutQuote(payload.data)) {
-          throw new Error(payload?.message || "Unable to verify the challenge price.");
+          const error = Object.assign(new Error(payload?.message || "Unable to verify the challenge price."), { code: payload?.code });
+          if (active && promotion && promotionMayFallBack(error)) {
+            onPromotionFailure(error);
+            return;
+          }
+          throw error;
         }
         if (!active) return;
+        if (promotion && (payload.data.commerceQuote?.quoteId !== promotion.quoteId
+          || payload.data.commerceQuote?.price?.amountMinor !== promotion.price.amountMinor
+          || Math.round(payload.data.amount * 100) !== promotion.price.amountMinor)) {
+          throw new Error("The payment quote could not be matched to the institutional offer.");
+        }
         setAuthoritativeQuote(payload.data);
-        setPriceAccepted(checkoutPriceMatches(plan.pricingPreview, payload.data));
+        setPriceAccepted(Boolean(promotion || (!confirmStandard && checkoutPriceMatches(plan.pricingPreview, payload.data))));
       } catch (error) {
         if (active) setQuoteError(error.message || "Unable to verify the challenge price.");
       } finally {
@@ -848,7 +927,7 @@ function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashb
     };
     void load();
     return () => { active = false; };
-  }, [hasPlan, plan, quoteRevision, returningPayment]);
+  }, [hasPlan, plan, quoteRevision, returningPayment, promotion, confirmStandard, getAccessToken, onPromotionFailure]);
 
   const verifiedPlan = authoritativeQuote ? {
     ...plan,
@@ -882,7 +961,7 @@ function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashb
     onBack={onBack}
     onSignIn={onSignIn}
     userEmail={user?.email || ""}
-    summary={authoritativeQuote ? <ChallengeSummary plan={verifiedPlan} /> : <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-400">Verifying challenge price...</div>}
+    summary={authoritativeQuote ? <>{promotion && <PromotionSummary quote={promotion} />}<ChallengeSummary plan={verifiedPlan} promotion={promotion} /></> : <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-400">Verifying challenge price...</div>}
     payment={quoteLoading ? <p className="p-6 text-sm text-zinc-400">Checking current challenge price...</p>
             : quoteError ? <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-300">
                 <p>{quoteError}</p>
@@ -892,15 +971,15 @@ function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashb
                 </div>
               </div>
             : authoritativeQuote && !priceAccepted ? <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-300">
-                <p className="font-semibold text-white">Review updated challenge price</p>
-                <p className="mt-2">The current price is {formatMoney(authoritativeQuote.amount)}. Your saved checkout showed {formatMoney(plan.pricingPreview?.finalPrice)}.</p>
+                <p className="font-semibold text-white">{confirmStandard ? "Confirm standard pricing" : "Review updated challenge price"}</p>
+                <p className="mt-2">{confirmStandard ? "You’re continuing without the institutional discount. " : ""}The current price is {formatMoney(authoritativeQuote.amount)}.{!confirmStandard && ` Your saved checkout showed ${formatMoney(plan.pricingPreview?.finalPrice)}.`}</p>
                 <p className="mt-2 text-zinc-500">Confirm the new price before opening a payment invoice.</p>
                 <div className="mt-4 flex gap-3">
                   <button type="button" onClick={() => setPriceAccepted(true)} className="rounded-md bg-white px-4 py-2 font-medium text-black">Accept current price</button>
                   <button type="button" onClick={onBack} className="rounded-md border border-white/20 px-4 py-2">Change challenge</button>
                 </div>
               </div>
-            : authoritativeQuote ? <PaymentSection plan={verifiedPlan} email={email} onEmailChange={setEmail} emailLocked={Boolean(user?.email)} onSignIn={onSignIn} getAccessToken={getAccessToken} isAuthenticated={Boolean(user)} onDashboard={onDashboard} onSetupAccount={onSetupAccount} onPriceChanged={refreshPrice} />
+            : authoritativeQuote ? <PaymentSection plan={verifiedPlan} email={email} onEmailChange={setEmail} emailLocked={Boolean(user?.email)} onSignIn={onSignIn} getAccessToken={getAccessToken} isAuthenticated={Boolean(user)} onDashboard={onDashboard} onSetupAccount={onSetupAccount} onPriceChanged={refreshPrice} promotion={promotion} referralRef={referralRef} onPromotionFailure={onPromotionFailure} />
             : null}
   />;
 }

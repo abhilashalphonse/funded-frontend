@@ -28,12 +28,13 @@ async function checkoutRequest(path, token, { body, signal } = {}) {
   return result.data;
 }
 
-function requestKey(customerId, quote) {
-  return "acg:instant-" + environment + ":" + [customerId, quote.allocationUsd, quote.accountCount, quote.pricingVersion, quote.termsDigest, quote.priceUsdCents].join(":");
+function requestKey(customerId, quote, quoteId) {
+  return "acg:instant-" + environment + ":" + [customerId, quote.allocationUsd, quote.accountCount, quote.pricingVersion,
+    quote.termsDigest, quote.priceUsdCents, ...(quoteId ? [quoteId] : [])].join(":");
 }
 
-function requestIdentity(customerId, quote) {
-  const key = requestKey(customerId, quote);
+function requestIdentity(customerId, quote, quoteId) {
+  const key = requestKey(customerId, quote, quoteId);
   const existing = window.sessionStorage.getItem(key);
   if (existing) return existing;
   const id = crypto.randomUUID();
@@ -59,7 +60,14 @@ async function recoverOrder(orderKey, allocation, accountCount, token, signal) {
   return checkoutRequest("/orders?" + params, token, { signal });
 }
 
-export default function useInstantCheckout({ allocation, accountCount }) {
+export async function recoverInstantCheckout({ allocation, accountCount, customerId, getAccessToken, signal }) {
+  const token = await getAccessToken();
+  if (!token) throw new Error("Sign in again to continue to checkout.");
+  const orderKey = ["acg:instant-order", environment, customerId, allocation, accountCount].join(":");
+  return recoverOrder(orderKey, allocation, accountCount, token, signal);
+}
+
+export default function useInstantCheckout({ allocation, accountCount, quoteId, referralRef, onPromotionFailure }) {
   const { user, getAccessToken } = useAuth();
   const customerId = user?.id;
   const orderKey = ["acg:instant-order", environment, customerId, allocation, accountCount].join(":");
@@ -86,16 +94,18 @@ export default function useInstantCheckout({ allocation, accountCount }) {
         return;
       }
       const quote = await checkoutRequest("/quote", token, {
-        body: { allocationUsd: allocation, accountCount }, signal: controller.signal,
+        body: { allocationUsd: allocation, accountCount, ...(quoteId && { quoteId }) }, signal: controller.signal,
       });
       if (quote.paymentMethod !== "USDT_TRX") throw new Error("Instant payment is currently unavailable.");
       if (!controller.signal.aborted) setView({ status: "ready", quote });
     }
     loadCheckout().catch(failure => {
-      if (!controller.signal.aborted) setView({ status: "error", message: failure.message });
+      if (controller.signal.aborted) return;
+      if ((quoteId || referralRef) && failure.code?.startsWith("PARTNER_")) onPromotionFailure?.(failure);
+      setView({ status: "error", message: failure.message });
     });
     return () => controller.abort();
-  }, [allocation, accountCount, customerId, getAccessToken, orderKey, quoteRevision]);
+  }, [allocation, accountCount, customerId, getAccessToken, orderKey, quoteRevision, quoteId, referralRef, onPromotionFailure]);
 
   const paymentId = order?.paymentId;
   useEffect(() => {
@@ -136,17 +146,20 @@ export default function useInstantCheckout({ allocation, accountCount }) {
         body: {
           allocationUsd: allocation, accountCount, acceptedTermsDigest: quote.termsDigest,
           pricingVersion: quote.pricingVersion, priceUsdCents: quote.priceUsdCents,
-          requestId: requestIdentity(customerId, quote),
+          requestId: requestIdentity(customerId, quote, quoteId),
+          ...(quoteId && { quoteId }),
+          ...(referralRef && { referralRef }),
           paymentMethod,
           ...(paymentMethod === "UPI" && { upiQuoteToken: quote.upiQuote?.quoteToken }),
           attribution: getAttribution(), analyticsSessionId: getAnalyticsSessionId(),
         },
       });
-      window.sessionStorage.setItem("acg:instant-request:" + result.paymentId, requestKey(customerId, quote));
+      window.sessionStorage.setItem("acg:instant-request:" + result.paymentId, requestKey(customerId, quote, quoteId));
       rememberOrder(orderKey, result);
       setOrder(result);
       return result;
     } catch (failure) {
+      if ((quoteId || referralRef) && failure.code?.startsWith("PARTNER_")) onPromotionFailure?.(failure);
       if (["UPI_QUOTE_EXPIRED", "INSTANT_QUOTE_CHANGED"].includes(failure.code)) refreshQuote();
       setError(failure.message);
     } finally {

@@ -739,7 +739,7 @@ function SummaryLine({ label, value }) {
    ============================================================================ */
 
 export default function BuildChallenge({
-  onSelectPlan, onBack, actionLabel = "Start Your Challenge", actionLoading = false, notice = "", instant, followInstantLinks = false,
+  onSelectPlan, onBack, actionLabel = "Start Your Challenge", actionLoading = false, notice = "", instant, followInstantLinks = false, partnerReferral,
 }) {
   const [step, setStep] = useState(STEP_TYPES.TWO_STEP);
   const [accountSize, setAccountSize] = useState(RECOMMENDED_ACCOUNT_SIZE);
@@ -931,6 +931,7 @@ export default function BuildChallenge({
     },
     commercialConfig: advanced,
     pricingPreview: pricing,
+    ...(partnerReferral && actionLabel !== "Start Free Trial" && { partnerReferral }),
   };
 
   const funnelProperties = {
