@@ -56,6 +56,32 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
   const errors = [];
   const tracked = [];
   let statusReads = 0;
+  const createdAt = "2026-11-18T10:00:00Z";
+  const registry = [
+    { ...brand, legalName: brand.displayName, slug: "example-trading-academy", status: "PENDING" },
+    { partnerId: "fixture-02", displayName: "Meridian Trading Institute", slug: "meridian-trading-institute", status: "ACTIVE" },
+    { partnerId: "fixture-03", displayName: "Northline Market Education", slug: "northline-market-education", status: "ACTIVE" },
+    { partnerId: "fixture-04", displayName: "Alder Market Academy", slug: "alder-market-academy", status: "PENDING" },
+    { partnerId: "fixture-05", displayName: "Greyhaven Trading Network", slug: "greyhaven-trading-network", status: "SUSPENDED" },
+    { partnerId: "fixture-06", displayName: "Westbridge Trading School", slug: "westbridge-trading-school", status: "ACTIVE" },
+    { partnerId: "fixture-07", displayName: "Tandem Market Lab", slug: "tandem-market-lab", status: "PENDING" },
+    { partnerId: "fixture-08", displayName: "Atlas Market Education", slug: "atlas-market-education", status: "ACTIVE" },
+    { partnerId: "fixture-09", displayName: "Montane Trading Academy", slug: "montane-trading-academy", status: "ACTIVE" },
+    { partnerId: "fixture-10", displayName: "Harbour Markets Academy", slug: "harbour-markets-academy", status: "ACTIVE" },
+    ...Array.from({ length: 92 }, (_, index) => ({
+      partnerId: "fixture-seed-" + index, displayName: "QA Institution " + (index + 11), slug: "qa-institution-" + (index + 11), status: "ACTIVE",
+    })),
+    { partnerId: "fixture-remote", displayName: "Juniper Education Group", slug: "juniper-education-group", status: "ACTIVE" },
+  ].map((item, index) => ({
+    createdAt, category: "INSTITUTIONAL", legalName: item.displayName,
+    primaryContact: { name: ["Alex Mercer", "Jamie Chen", "Morgan Blake", "Taylor Singh"][index % 4], email: "fixture-" + index + "@example.test" }, ...item,
+  }));
+  const adminInbox = [
+    { applicationId: "fixture-app", category: "INSTITUTIONAL", status: "SUBMITTED", createdAt, business: { organisationName: "Example Trading Academy", countryCode: "PT", studentCount: 20, description: "We run structured market education and want to give students a dedicated place to track their progression." }, contact: { name: "Test Applicant", email: "applicant@example.test" } },
+    { applicationId: "fixture-app-02", category: "AFFILIATE", status: "IN_REVIEW", createdAt, business: { organisationName: "Open Market Journal", countryCode: "GB", promotionChannels: "Newsletter" }, contact: { name: "Sam Jordan", email: "journal@example.test" } },
+    { applicationId: "fixture-app-03", category: "IB", status: "SUBMITTED", createdAt, business: { organisationName: "Crestline Trading Network", countryCode: "IN", brokerageDetails: "Community education and introducing services" }, contact: { name: "Dana Shah", email: "network@example.test" } },
+    { applicationId: "fixture-app-04", category: "INSTITUTIONAL", status: "APPROVED", createdAt, business: { organisationName: "Summit Education Lab", countryCode: "GB" }, contact: { name: "Avery Claire", email: "summit@example.test" } },
+  ];
   if (aal) await context.addInitScript(active => {
     if (!localStorage.getItem("sb-127-auth-token")) localStorage.setItem("sb-127-auth-token", JSON.stringify(active));
   }, session(aal));
@@ -71,7 +97,13 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     tracked.push({ path, method: req.method(), body, headers });
     const data = (result, status = 200) => route.fulfill({ status, json: { success: true, data: result } });
     const error = (code, message, status = 404) => route.fulfill({ status, json: { success: false, code, message, retryable: false } });
-    const paged = items => ({ items, pagination: { page: 1, totalPages: 1, total: items.length } });
+    const paged = items => {
+      const current = Number(url.searchParams.get("page") || 1);
+      const size = Number(url.searchParams.get("pageSize") || 25);
+      return { items: items.slice((current - 1) * size, current * size), pagination: {
+        page: current, pageSize: size, totalPages: Math.ceil(items.length / size), total: items.length,
+      } };
+    };
     const urlSession = req.headers().authorization?.split(".")[1];
     const verified = urlSession && JSON.parse(Buffer.from(urlSession, "base64url")).aal === "aal2";
     if (path === "/auth/v1/user") return route.fulfill({ json: enroll && !verified ? { ...user, factors: [] } : user });
@@ -101,7 +133,7 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
       return data({ memberships: [{ ...brand, slug: "example-trading-academy", role: readOnly ? "FINANCE_VIEWER" : "OWNER",
         permissions: readOnly ? ["FINANCE_READ"] : ["CLAIM_READ", "CLAIM_MANAGE", "CAMPAIGN_READ", "FINANCE_READ", "ANALYTICS_READ", "WITHDRAWAL_REQUEST"] }] });
     }
-    if (path === "/api/admin/partners/" + partnerId) return data({ ...brand, category: "INSTITUTIONAL", status: "PENDING" });
+
     if (path === "/api/admin/partners/" + partnerId + "/student-allocations" && post)
       return data({ allocationId, status: "ACTIVE" }, 201);
     if (path.endsWith("/student-allocations")) return data(paged([{ allocationId, status: "ACTIVE", expiresAt: future, quantity: 20, distribution: ["EMAIL", "LINK"], available: 9, reserved: 3, consumed: 8 }]));
@@ -132,10 +164,27 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     }
     if (path === "/api/admin/me") return data({ role: "SUPER_ADMIN" });
     if (path === "/api/admin/partners/" || path === "/api/admin/partners") {
-      return data(paged([{ ...brand, category: "INSTITUTIONAL", legalName: "Example Trading Academy", status: "PENDING", slug: "example-trading-academy" }]));
+      if (post) {
+        const partner = { ...body, partnerId: "fixture-new-partner", status: "PENDING", createdAt };
+        registry.unshift(partner);
+        return data(partner, 201);
+      }
+      return data(paged(registry));
     }
-    if (path === "/api/admin/partners/applications") return data(paged([{ applicationId: "fixture-app", category: "INSTITUTIONAL", status: "SUBMITTED", business: { organisationName: "Example Trading Academy", countryCode: "PT", studentCount: 20 }, contact: { name: "Test Applicant", email: "applicant@example.test" } }]));
-    if (path === "/api/admin/partners/applications/fixture-app/review") return data({ applicationId: "fixture-app", status: body.status });
+    if (path === "/api/admin/partners/applications") return data(paged(adminInbox.filter(item =>
+      (!url.searchParams.get("status") || item.status === url.searchParams.get("status")) &&
+      (!url.searchParams.get("category") || item.category === url.searchParams.get("category")))));
+    if (path === "/api/admin/partners/applications/fixture-app/review") {
+      const item = adminInbox[0];
+      item.status = body.status;
+      item.review = { note: body.note };
+      return data(item);
+    }
+    if (/^\/api\/admin\/partners\/[^/]+$/.test(path)) {
+      const partner = registry.find(item => path.endsWith("/" + item.partnerId));
+      if (partner) return data(partner);
+    }
+    if (/\/api\/admin\/partners\/.+\/(invitations|branding|memberships|agreements|settlements|finance\/destinations|finance\/treasury-quotes|commerce-reconciliation|proof\/certificates)$/.test(path)) return data(paged([]));
     const promotion = { quoteId: "signed-fixture-quote", campaignId: "fixture-campaign", expiresAt: future, partner: brand,
       product: { accountSize: 5000, productCode: "2step", productType: "CHALLENGE", revision: "fixture-v1" },
       price: { standardMinor: 5000, discountMinor: 1000, amountMinor: 4000, currency: "USD" } };
@@ -150,8 +199,8 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
   return { context, page, tracked, errors };
 }
 
-async function screenshot(page, name) {
-  if (outputs) await page.screenshot({ path: join(outputs, name), fullPage: true, animations: "disabled" });
+async function screenshot(page, name, fullPage = true) {
+  if (outputs) await page.screenshot({ path: join(outputs, name), fullPage, animations: "disabled" });
 }
 
 async function useCase(browser, settings, run) {
@@ -354,19 +403,67 @@ try {
       console.log(engine + " — Super Admin intake and authoritative checkout fallback");
       await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
         await page.goto(base + "/admin?page=partners");
-        await page.getByRole("heading", { name: "Example Trading Academy" }).waitFor();
-        if (engine === "chromium") await screenshot(page, "partners-admin-chromium.png");
-        await page.getByText("Review application", { exact: true }).click();
+        await page.getByRole("heading", { name: "Partner registry" }).waitFor();
+        await page.getByText("103 partners", { exact: true }).waitFor();
+        assert.equal(await page.getByLabel("Public slug", { exact: true }).count(), 0);
+        await screenshot(page, "partners-admin-registry-" + engine + ".png");
+        await page.getByRole("button", { name: "Next local page" }).click();
+        await page.getByText("QA Institution 11", { exact: true }).filter({ visible: true }).waitFor();
+        await page.getByLabel("Search partners").fill("Juniper");
+        await page.getByText("1 partner", { exact: true }).waitFor();
+        await page.getByText("Juniper Education Group", { exact: true }).filter({ visible: true }).waitFor();
+        await page.getByLabel("Status", { exact: true }).selectOption("PENDING");
+        await page.getByText("No partners match these filters.").waitFor();
+        await page.getByLabel("Status", { exact: true }).selectOption("");
+        await page.getByLabel("Search partners").fill("");
+
+        await page.getByRole("button", { name: "New Partner" }).click();
+        const provision = page.getByRole("dialog", { name: "New Partner" });
+        await provision.getByLabel("Display name").fill("Élan Market Academy");
+        const slug = provision.getByLabel("Public slug", { exact: true });
+        assert.equal(await slug.inputValue(), "elan-market-academy");
+        await slug.fill("Invalid slug");
+        assert.equal(await slug.evaluate(input => input.checkValidity()), false);
+        await slug.fill("elan-markets");
+        await provision.getByLabel("Display name").fill("Élan Trading Academy");
+        assert.equal(await slug.inputValue(), "elan-markets");
+        await provision.getByLabel("Legal name").fill("Élan Trading Academy Ltd");
+        await provision.getByLabel("Contact name").fill("Alex Example");
+        await provision.getByLabel("Contact email").fill("elan@example.test");
+        await screenshot(page, "partners-admin-drawer-" + engine + ".png", false);
+        await provision.getByRole("button", { name: "Create partner", exact: true }).click();
+        await page.getByRole("heading", { name: "Élan Trading Academy" }).waitFor();
+        const created = tracked.find(call => call.method === "POST" && call.path === "/api/admin/partners/");
+        assert.equal(created.body.slug, "elan-markets");
+        await page.getByRole("button", { name: "Partner registry" }).filter({ visible: true }).click();
+
+        await page.getByRole("navigation", { name: "Partnership management sections" }).getByRole("button", { name: /Applications/ }).click();
+        const reviewName = "Review Example Trading Academy";
+        await page.getByRole(mobile ? "button" : "row", { name: reviewName }).filter({ visible: true }).click();
+        await page.getByRole("heading", { name: "Review application" }).waitFor();
+        await screenshot(page, "partners-admin-application-" + engine + ".png", false);
         await page.getByLabel("Decision").selectOption("IN_REVIEW");
         await page.getByLabel("Review note").fill("Validated by the contract fixture.");
-        await Promise.all([
-          page.waitForResponse(response => response.url().endsWith("/applications?page=1")),
-          page.getByRole("button", { name: "Record decision" }).click(),
-        ]);
+        await page.getByRole("button", { name: "Record decision" }).click();
+        await page.getByText("Application decision recorded.").waitFor();
         assert.equal(tracked.find(call => call.path.endsWith("/review")).body.status, "IN_REVIEW");
-        await page.getByRole("button", { name: "Partner registry" }).click();
-        await page.getByRole("button", { name: "Manage institution" }).click();
-        await page.getByRole("button", { name: "Student allocations" }).click();
+        await page.getByRole("navigation", { name: "Partnership management sections" }).getByRole("button", { name: "Partner registry" }).click();
+        const openName = "Open Example Trading Academy details";
+        await page.getByRole(mobile ? "button" : "row", { name: openName }).filter({ visible: true }).click();
+        await page.getByRole("heading", { name: "Example Trading Academy" }).waitFor();
+        await screenshot(page, "partners-admin-institution-" + engine + ".png");
+        const section = async (id, name) => mobile
+          ? page.getByLabel("Institution section").selectOption(id)
+          : page.getByRole("navigation", { name: "Institutional administration" }).getByRole("button", { name, exact: true }).click();
+        await section("campaign", "Promotions");
+        await page.getByText("Promotions are paused.", { exact: false }).waitFor();
+        await section("commerce", "Finance");
+        await page.getByText("Commission processing is paused. New settlements are paused.", { exact: false }).waitFor();
+        await section("invitations", "Invitations");
+        await page.getByText("Invite a preapproved partner", { exact: true }).waitFor();
+        await section("certificates", "Payout proof");
+        await page.getByRole("heading", { name: "Certificate oversight" }).waitFor();
+        await section("students", "Student allocations");
         await page.getByText("Prepare a student allocation", { exact: true }).click();
         const allocation = page.locator("form").filter({ has: page.getByRole("button", { name: "Create student allocation" }) });
         const accountSize = allocation.getByLabel("Approved 2-Step account size (USD)");
@@ -387,8 +484,10 @@ try {
         assert.equal(tracked.find(call => call.method === "POST" && call.path.endsWith("/student-allocations")).body.challengeConfiguration.accountSize, 5000);
       });
       await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
+        const quoteResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/payments/upi/quote");
         await page.goto(base + "/fixture-payment");
         await page.getByRole("region", { name: "Institutional offer" }).waitFor();
+        await quoteResponse;
         await page.getByText("40.00 USD", { exact: true }).waitFor();
         await page.getByRole("button", { name: /Pay .* with UPI/ }).waitFor();
         assert.equal(tracked.find(call => call.path === "/api/payments/upi/quote").body.quoteId, "signed-fixture-quote");

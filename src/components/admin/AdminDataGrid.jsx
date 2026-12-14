@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { applyGridOperations, orderColumns, pageLocalRows } from "./adminGridModel.js";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronDown, ChevronLeft, ChevronRight, Columns3, Filter, RotateCcw, SlidersHorizontal, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Filter, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 
 const WIDTHS = [120, 160, 200, 260, 340];
 const BTN = "inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-white/10 px-3 text-xs font-medium text-zinc-300 hover:border-white/20 hover:text-white disabled:opacity-30";
@@ -24,7 +24,7 @@ function cellFor(row, column) {
 }
 function rowId(row, index) {
   return row?._id || row?.payoutId || row?.customerId || row?.accountId ||
-    row?.orderId || row?.conversationId || row?.dealId || index;
+    row?.orderId || row?.conversationId || row?.dealId || row?.partnerId || row?.applicationId || index;
 }
 function readSettings(key) {
   try {
@@ -40,8 +40,8 @@ function readSettings(key) {
 }
 
 export default function AdminDataGrid({
-  columns = [], rows = [], onRow, empty = "No records found.",
-  tableId = "records", serverPaged = false,
+  columns = [], rows = [], onRow, canOpenRow, empty = "No records found.",
+  tableId = "records", serverPaged = false, simple = false, rowLabel, defaultPageSize = 25,
 }) {
   const settingsKey = "acg-admin-grid-v1:" + tableId;
   const [settings, setSettings] = useState(() => readSettings(settingsKey));
@@ -50,7 +50,7 @@ export default function AdminDataGrid({
   const [columnFilters, setColumnFilters] = useState({});
   const [sort, setSort] = useState({ key: "", direction: "asc" });
   const [localPage, setLocalPage] = useState(1);
-  const [localSize, setLocalSize] = useState(25);
+  const [localSize, setLocalSize] = useState(defaultPageSize);
   const viewport = useRef(null);
 
   // Only layout preferences (not client/customer records) are stored in this browser.
@@ -59,7 +59,7 @@ export default function AdminDataGrid({
     catch { /* Private browsing should still work without persistence. */ }
   }, [settingsKey, settings]);
 
-  const columnOrder = useMemo(() => orderColumns(columns, settings), [columns, settings.order]);
+  const columnOrder = useMemo(() => orderColumns(columns, settings), [columns, settings]);
 
   // The identity column is fixed; the status badge remains visible on mobile.
   const identityColumn = columns[0];
@@ -71,7 +71,7 @@ export default function AdminDataGrid({
   const activeFilterCount = activeFilters.length;
   const filtered = useMemo(
     () => applyGridOperations(rows, columns, columnFilters, sort, valueFor),
-    [rows, columns, sort.key, sort.direction, columnFilters]
+    [rows, columns, sort, columnFilters]
   );
   const local = pageLocalRows(filtered, localPage, localSize);
   const localPages = local.pages;
@@ -106,8 +106,9 @@ export default function AdminDataGrid({
     if (viewport.current) viewport.current.scrollTop = 0;
   };
   const compact = settings.density === "compact";
-  const controlsShown = columns.length > 0;
-  const openRow = row => { if (onRow) onRow(row); };
+  const controlsShown = !simple && columns.length > 0;
+  const canOpen = row => Boolean(onRow && (!canOpenRow || canOpenRow(row)));
+  const openRow = row => { if (canOpen(row)) onRow(row); };
 
   return (
     <section className="min-w-0 space-y-2" aria-label={tableId.replaceAll("-", " ") + " data grid"}>
@@ -130,7 +131,7 @@ export default function AdminDataGrid({
         </div>
       )}
 
-      <div className="flex items-center gap-2 md:hidden">
+      {!simple && <div className="flex items-center gap-2 md:hidden">
         <label className="min-w-0 flex-1 text-[11px] text-zinc-500">
           Sort
           <select aria-label="Sort records by" className={FIELD + " mt-1"} value={sort.key}
@@ -144,7 +145,7 @@ export default function AdminDataGrid({
           className={BTN + " mt-5"} aria-label="Reverse mobile sort direction">
           {sort.direction === "asc" ? "Ascending" : "Descending"} <ArrowUpDown size={13} />
         </button>
-      </div>
+      </div>}
 
       {filtersOpen && (
         <div id={"grid-filters-" + tableId} className="rounded-xl border border-white/10 bg-[#101010] p-3">
@@ -222,10 +223,10 @@ export default function AdminDataGrid({
                     {identityColumn ? cellFor(row, identityColumn) : "—"}
                   </div>
                 </div>
-                {(statusColumn || onRow) && <div className="flex shrink-0 flex-col items-end gap-2">
+                {(statusColumn || canOpen(row)) && <div className="flex shrink-0 flex-col items-end gap-2">
                   {statusColumn && <div aria-label="Record status" className="max-w-[120px] break-words text-right">{cellFor(row, statusColumn)}</div>}
-                  {onRow && <button type="button" onClick={() => openRow(row)}
-                    aria-label={"Open " + (identityColumn?.label || "record") + " details"}
+                  {canOpen(row) && <button type="button" onClick={() => openRow(row)}
+                    aria-label={rowLabel?.(row) || "Open " + (identityColumn?.label || "record") + " details"}
                     className={BTN + " min-h-10"}>Open <ChevronRight size={14} /></button>}
                 </div>}
               </div>
@@ -274,10 +275,10 @@ export default function AdminDataGrid({
           </thead>
           <tbody>
             {pageRows.map((row, index) => (
-              <tr key={rowId(row, index)} onClick={onRow ? () => openRow(row) : undefined}
-                onKeyDown={onRow ? e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openRow(row); } } : undefined}
-                tabIndex={onRow ? 0 : undefined}
-                className={onRow ? "cursor-pointer hover:bg-white/[0.035] focus:outline focus:outline-1 focus:outline-white/30" : ""}>
+              <tr key={rowId(row, index)} onClick={canOpen(row) ? () => openRow(row) : undefined}
+                onKeyDown={canOpen(row) ? e => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openRow(row); } } : undefined}
+                tabIndex={canOpen(row) ? 0 : undefined} aria-label={canOpen(row) && rowLabel ? rowLabel(row) : undefined}
+                className={canOpen(row) ? "cursor-pointer hover:bg-white/[0.035] focus:outline focus:outline-1 focus:outline-white/30" : ""}>
                 {visible.map((col, indexCol) => (
                   <td key={col.key} style={{ minWidth: settings.widths[col.key] || 160, width: settings.widths[col.key] || 160 }}
                     className={"border-b border-r border-white/[0.04] px-3 text-zinc-300 " +
@@ -297,8 +298,9 @@ export default function AdminDataGrid({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
-        <span>{serverPaged ? "Page-only sort and filters · use search/status for all records" : "Local table"} · {filtered.length.toLocaleString()} matching</span>
+      {(!simple || !serverPaged || sort.key) && <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
+        {simple && serverPaged && sort.key && <span>Sort applies to this page.</span>}
+        {!simple && <span>{serverPaged ? "Page-only sort and filters · use search/status for all records" : "Local table"} · {filtered.length.toLocaleString()} matching</span>}
         <div className="flex items-center gap-2">
           {!serverPaged && (
             <>
@@ -321,7 +323,7 @@ export default function AdminDataGrid({
             <RotateCcw size={12} /> Clear sort/filter
           </button>}
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 const source = readFileSync(new URL("../src/components/admin/AdminDashboard.jsx", import.meta.url), "utf8");
 const grid = readFileSync(new URL("../src/components/admin/AdminDataGrid.jsx", import.meta.url), "utf8");
+const metrics = readFileSync(new URL("../src/components/admin/AdminMetrics.jsx", import.meta.url), "utf8");
 
 test("admin grid renders mobile record cards and a retained desktop table", () => {
   assert.match(source, /<AdminDataGrid key=\{inferredId\}/);
@@ -27,5 +28,6 @@ test("mobile inspectors and operation confirmations fit dynamic viewport", () =>
 
 test("compact KPI layout preserves desktop breakpoints", () => {
   assert.match(source, /grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4/);
-  assert.match(source, /text-\[19px\].*sm:text-\[24px\]/);
+  assert.match(source, /import \{ Badge, Kpi \} from "\.\/AdminMetrics\.jsx"/);
+  assert.match(metrics, /text-\[19px\].*sm:text-\[24px\]/);
 });

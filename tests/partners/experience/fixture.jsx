@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { AuthProvider } from "../../../src/AuthContext.jsx";
 import AdminDashboard from "../../../src/components/admin/AdminDashboard.jsx";
+import { partnerProof } from "../../../src/partners/PartnerRoutes.jsx";
 import PaymentPage from "../../../src/components/PaymentPage.jsx";
 import { PartnerInvitationPage, PartnerPortal, PartnersPage, StudentClaimPage } from "../../../src/partners/experience/index.jsx";
 import { DEFAULT_RULES, DEFAULT_COMMERCIAL_CONFIG } from "../../../src/utils/challengeRules.js";
@@ -16,7 +17,7 @@ if (parts[2] === "portal") {
 }
 if (parts[2] === "claims") content = <StudentClaimPage />;
 if (parts[2] === "invitations") content = <PartnerInvitationPage />;
-if (url.pathname === "/admin") content = <AdminDashboard partnersEnabled partnerFlags={{ activation: true, students: true, promotions: true, commerce: true }} />;
+if (url.pathname === "/admin") content = <AdminDashboard partnersEnabled partnerFlags={{ admin: true, activation: true, students: true, promotions: false, commerce: false, settlements: false }} partnerProof={partnerProof} />;
 if (url.pathname === "/fixture-payment") {
   const plan = {
     challengeDefinition: { step: "2step", accountSize: 5000, rules: DEFAULT_RULES["2step"] },

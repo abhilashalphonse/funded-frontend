@@ -1,12 +1,16 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Plus, RefreshCw } from "lucide-react";
+import { Kpi } from "../../components/admin/AdminMetrics.jsx";
+import { Applications, PartnerBadge, ProvisionDrawer, Registry } from "./PartnersAdminOverview.jsx";
+import { readRegistry, readReviewCount } from "./adminRegistry.js";
+import "./partners-admin.css";
 import PartnerMfa from "./Mfa.jsx";
 import { PAYOUT_FREQUENCY_OPTIONS } from "../../utils/challengeRules.js";
 import { ActionFeedback, Brand, CopyLink, DataState, Facts, Feedback, Field } from "./components.jsx";
 import { useAction, useResource } from "./hooks.js";
-import { dateTime, financialAmount, label, pathPart, programmes, records, roles, safeLink } from "./model.js";
+import { dateTime, financialAmount, label, pathPart, records, roles } from "./model.js";
 import { partnerRequest } from "./transport.js";
 
-const statuses = ["SUBMITTED", "IN_REVIEW", "APPROVED", "DECLINED"];
 const text = (form, key) => String(form.get(key) || "").trim();
 const number = (form, key) => Number(form.get(key));
 const iso = (form, key) => new Date(form.get(key)).toISOString();
@@ -22,10 +26,11 @@ function Select({ name, label: title, items, defaultValue = "" }) {
   </select></Field>;
 }
 
-function Submit({ title, children, submit, onChange, result }) {
+function Submit({ title, children, submit, onChange, result, disclosure, confirmation }) {
   const action = useAction();
-  return <form className="px-form" onSubmit={event => {
+  const form = <form className="px-form" onSubmit={event => {
     event.preventDefault();
+    if (confirmation && !window.confirm(confirmation)) return;
     const values = new FormData(event.currentTarget);
     void action.run(async () => {
       const response = await submit(values);
@@ -38,6 +43,7 @@ function Submit({ title, children, submit, onChange, result }) {
     <ActionFeedback action={action} />
     {action.result && result?.(action.result)}
   </form>;
+  return disclosure ? <details><summary>{disclosure}</summary>{form}</details> : form;
 }
 
 function Confirm({ children, submit, onChange, message }) {
@@ -58,64 +64,15 @@ function AdminList({ api, path, readPage, empty, render, children }) {
     const items = records(data);
     if (!items) return <Feedback>Records are currently unavailable.</Feedback>;
     return <div className="px-stack">
-      {items.length ? items.map(item => render(item, resource.reload)) : <p>{empty}</p>}
+      {children?.(resource.reload)}
+      {items.length ? items.map(item => render(item, resource.reload)) : <p className="partner-section-empty">{empty}</p>}
       {data.pagination?.totalPages > 1 && <div className="px-actions">
         <button type="button" className="px-button px-secondary" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</button>
         <span>Page {page} of {data.pagination.totalPages}</span>
         <button type="button" className="px-button px-secondary" disabled={page >= data.pagination.totalPages} onClick={() => setPage(value => value + 1)}>Next</button>
       </div>}
-      {children?.(resource.reload)}
     </div>;
   }}</DataState>;
-}
-
-function Applications({ api, provision }) {
-  const [status, setStatus] = useState("");
-  const [category, setCategory] = useState("");
-  const params = new URLSearchParams();
-  if (status) params.set("status", status);
-  if (category) params.set("category", category);
-  const path = "/applications" + (params.size ? "?" + params.toString() : "");
-  return <>
-    <div className="px-grid2">
-      <Field label="Application status"><select value={status} onChange={event => setStatus(event.target.value)}><option value="">All statuses</option>{statuses.map(item => <option key={item} value={item}>{label(item)}</option>)}</select></Field>
-      <Field label="Programme"><select value={category} onChange={event => setCategory(event.target.value)}><option value="">All programmes</option>{programmes.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
-    </div>
-    <AdminList key={path} api={api} path={path} empty="No matching applications." render={(item, reload) => <article className="px-record" key={item.applicationId}>
-      <h3>{item.business.organisationName}</h3>
-      <Facts facts={[
-        ["Application status", label(item.status)], ["Programme", programmes.find(p => p.id === item.category)?.name],
-        ["Contact", item.contact.name], ["Email", item.contact.email], ["Country", item.business.countryCode],
-        ["Students", item.business.studentCount], ["Promotion channels", item.business.promotionChannels], ["Brokerage", item.business.brokerageDetails],
-        ["Review note", item.review?.note],
-      ]} />
-      {safeLink(item.business.website) && <a className="px-inline" href={safeLink(item.business.website)} target="_blank" rel="noopener noreferrer">Organisation website</a>}
-      <p>{item.business.description}</p>
-      {["SUBMITTED", "IN_REVIEW"].includes(item.status) && <details><summary>Review application</summary>
-        <Submit title="Record decision" submit={form => write(api, "/applications/" + pathPart(item.applicationId) + "/review", { status: form.get("status"), note: text(form, "note") }, "PATCH")} onChange={reload}>
-          <Select name="status" label="Decision" items={statuses.slice(1)} /><Field label="Review note"><textarea name="note" required maxLength={1000} rows={2} /></Field>
-        </Submit>
-      </details>}
-      {item.status === "APPROVED" && item.category === "INSTITUTIONAL" && <button className="px-button px-secondary" type="button" onClick={() => provision(item)}>Provision institution</button>}
-    </article>} />
-  </>;
-}
-
-function Provision({ api, application, onChange }) {
-  return <section className="px-panel"><h3>Provision institution</h3>
-    {application && <p>Source application for {application.business.organisationName}</p>}
-    <Submit title="Provision institution" onChange={onChange} submit={form => write(api, "/", {
-      category: "INSTITUTIONAL", slug: text(form, "slug"), legalName: text(form, "legalName"), displayName: text(form, "displayName"),
-      primaryContact: { name: text(form, "contactName"), email: text(form, "contactEmail") },
-      ...(application && { sourceApplicationId: application.applicationId }),
-    })}>
-      <Input name="legalName" label="Legal name" defaultValue={application?.business.organisationName} maxLength={180} />
-      <Input name="displayName" label="Display name" maxLength={120} />
-      <Input name="slug" label="Public slug" minLength={2} maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" />
-      <Input name="contactName" label="Contact name" defaultValue={application?.contact.name} maxLength={120} />
-      <Input name="contactEmail" label="Contact email" type="email" defaultValue={application?.contact.email} maxLength={254} />
-    </Submit>
-  </section>;
 }
 
 const policies = {
@@ -142,8 +99,8 @@ function Agreements({ api }) {
         ...Object.entries(policies).map(([field, title]) => [title, typeof policy[field] === "boolean" ? (policy[field] ? "Yes" : "No") : null]),
       ]} /></details>}
       {!item.publishedAt && <div className="px-stack">
-        <Confirm submit={() => write(api, path + "/publish", {})} onChange={reload} message="Publish this immutable version without recording policy approval?">Publish agreement</Confirm>
-        {complete && <Submit title="Record approval and publish" submit={form => write(api, path + "/approve-policy", {
+        <Confirm submit={() => write(api, path + "/publish", {})} onChange={reload} message="Publish this agreement without recording commercial policy approval? Published versions cannot be edited.">Publish agreement</Confirm>
+        {complete && <Submit title="Record approval and publish" confirmation="Publish the agreement and record its commercial approval?" submit={form => write(api, path + "/approve-policy", {
           approvalReference: text(form, "approvalReference"), effectiveAt: iso(form, "effectiveAt"), rounding: text(form, "rounding"),
         })} onChange={reload}>
           <Input name="approvalReference" label="Product-owner approval reference" maxLength={300} />
@@ -201,14 +158,14 @@ function Branding({ api }) {
   </AdminList>;
 }
 
-function Memberships({ api, flags }) {
+function Memberships({ api }) {
   return <AdminList api={api} path="/memberships" empty="No memberships have been prepared." render={(item, reload) => <article className="px-record" key={item.membershipId}>
     <h3>{item.authUserId}</h3>
     <Facts facts={[["Role", label(item.role)], ["Status", label(item.status)], ["Activated", item.activatedAt && dateTime(item.activatedAt)]]} />
     {item.status !== "REVOKED" && <>
-      <Submit title="Update role" onChange={reload} submit={form => write(api, "/memberships/" + pathPart(item.membershipId), { role: form.get("role") }, "PATCH")}>
+      <details><summary>Change membership role</summary><Submit title="Update role" onChange={reload} submit={form => write(api, "/memberships/" + pathPart(item.membershipId), { role: form.get("role") }, "PATCH")}>
         <Select name="role" label="Membership role" items={roles} defaultValue={item.role} />
-      </Submit>
+      </Submit></details>
       <Confirm submit={() => write(api, "/memberships/" + pathPart(item.membershipId), { status: "REVOKED" }, "PATCH")} onChange={reload} message="Revoke this member’s institutional access?">Revoke membership</Confirm>
     </>}
   </article>}>
@@ -217,7 +174,27 @@ function Memberships({ api, flags }) {
         <Input name="authUserId" label="Verified ACG user ID" pattern="[0-9a-fA-F-]{36}" />
         <Select name="role" label="Institutional role" items={roles} />
       </Submit></details>
-      {flags?.activation && <details><summary>Invite a preapproved partner</summary><Submit title="Send partner invitation" submit={form => write(api, "/invitations", {
+    </>}
+  </AdminList>;
+}
+
+function Invitations({ api, flags }) {
+  const [openedAt] = useState(Date.now);
+  return <AdminList api={api} path="/invitations" empty="No partner invitations have been issued." render={(item, reload) => {
+    const status = item.revokedAt ? "REVOKED" : item.redeemedAt ? "ACTIVE"
+      : Date.parse(item.expiresAt) <= openedAt ? "EXPIRED" : "PENDING";
+    return <article className="px-record" key={item.invitationId}>
+      <div className="partner-record-heading"><h3>Partner invitation</h3><PartnerBadge status={status} /></div>
+      <Facts facts={[
+        ["Invitation reference", item.invitationId], ["Role", label(item.role)], ["Delivery", item.mail?.status && label(item.mail.status)],
+        ["Issued", item.createdAt && dateTime(item.createdAt)], ["Expires", dateTime(item.expiresAt)],
+      ]} />
+      {status === "PENDING" && <Confirm onChange={reload} message="Revoke this invitation? The recipient will no longer be able to activate it."
+        submit={() => write(api, "/invitations/" + pathPart(item.invitationId), undefined, "DELETE")}>Revoke invitation</Confirm>}
+    </article>;
+  }}>
+    {reload => (
+      flags?.activation ? <details><summary>Invite a preapproved partner</summary><Submit title="Send partner invitation" onChange={reload} submit={form => write(api, "/invitations", {
         email: text(form, "email"), authUserId: text(form, "authUserId") || undefined, role: form.get("role"),
         expiresAt: iso(form, "expiresAt"), verificationReference: text(form, "verificationReference"),
       })} result={data => <Facts facts={[["Invitation ID", data.invitationId], ["Delivery", label(data.delivery)], ["Expires", dateTime(data.expiresAt)]]} />}>
@@ -226,11 +203,10 @@ function Memberships({ api, flags }) {
         <Select name="role" label="Role" items={roles} />
         <Input name="expiresAt" label="Invitation expiry (local time)" type="datetime-local" />
         <Input name="verificationReference" label="Preapproval evidence reference" maxLength={240} />
-      </Submit></details>}
-    </>}
+      </Submit></details> : <p className="partner-inline-note">New invitations are paused.</p>
+    )}
   </AdminList>;
 }
-
 const rules = {
   phase1ProfitTarget: "Phase 1 target (%)", phase2ProfitTarget: "Phase 2 target (%)", dailyLoss: "Daily loss (%)",
   maxLoss: "Maximum loss (%)", minTradingDays: "Minimum trading days",
@@ -382,7 +358,7 @@ function Commerce({ api, extras, partnerId }) {
     <AdminList api={api} path="/finance/destinations" empty="No verified destinations." render={(item, reload) => <article key={item.railReference} className="px-record">
       <Facts facts={[["Destination", item.label], ["Currency", item.currency], ["Verification", item.verificationRef],
         ["Reference", item.railReference], ["Revoked", item.revokedAt && dateTime(item.revokedAt)]]} />
-      {!item.revokedAt && <Submit title="Revoke destination" onChange={reload} submit={form =>
+      {!item.revokedAt && <Submit title="Revoke destination" disclosure="Revoke destination" confirmation="Revoke this settlement destination?" onChange={reload} submit={form =>
         write(api, "/finance/destinations/" + pathPart(item.railReference) + "/revoke", { evidenceReference: text(form, "reference") })}>
         <Input name="reference" label="Revocation evidence" maxLength={200} />
       </Submit>}
@@ -411,7 +387,7 @@ function Commerce({ api, extras, partnerId }) {
     <h3>Treasury conversion evidence</h3>
     <AdminList api={api} path="/finance/treasury-quotes" empty="No treasury quotes." render={(item, reload) => <article key={item.quoteId} className="px-record">
       <Facts facts={[["Reference", item.reference], ["State", label(item.status)], ["Expires", dateTime(item.expiresAt)]]} />
-      {item.status === "REVIEW" && <Submit title="Approve treasury quote" onChange={reload} submit={form =>
+      {item.status === "REVIEW" && <Submit title="Approve treasury quote" disclosure="Approve quote" confirmation="Record independent approval for this treasury quote?" onChange={reload} submit={form =>
         write(api, "/finance/treasury-quotes/" + pathPart(item.quoteId) + "/approve", { approvalReference: text(form, "reference") })}>
         <Input name="reference" label="Independent quote approval reference" maxLength={200} />
       </Submit>}
@@ -429,12 +405,12 @@ function Commerce({ api, extras, partnerId }) {
     <h3>Settlement review</h3>
     <AdminList api={api} path="/settlements" empty="No settlements have been requested." render={(item, reload) => <article key={item.settlementId} className="px-record">
       <Facts facts={[["Settlement", item.settlementId], ["Status", label(item.state)], ["Amount", financialAmount(item)], ["Requested", dateTime(item.createdAt)]]} />
-      {item.state === "REQUESTED" && <Submit title="Approve settlement" onChange={reload} submit={form => write(api, "/settlements/" + pathPart(item.settlementId) + "/approve", {
+      {item.state === "REQUESTED" && <Submit title="Approve settlement" disclosure="Approve settlement" confirmation="Record approval for this settlement?" onChange={reload} submit={form => write(api, "/settlements/" + pathPart(item.settlementId) + "/approve", {
         decisionReference: text(form, "decisionReference"),
       })}>
         <Input name="decisionReference" label="Independent approval evidence" maxLength={200} />
       </Submit>}
-      {["REQUESTED", "APPROVED", "RECONCILIATION"].includes(item.state) && <Submit title="Record servicing action" onChange={reload}
+      {["REQUESTED", "APPROVED", "RECONCILIATION"].includes(item.state) && <Submit title="Record servicing action" disclosure="Service settlement" confirmation="Record this servicing action for the settlement?" onChange={reload}
         submit={form => write(api, "/settlements/" + pathPart(item.settlementId) + "/service", {
           action: text(form, "action"), evidenceReference: text(form, "reference"),
         })}>
@@ -450,7 +426,7 @@ function Commerce({ api, extras, partnerId }) {
         write(api, "/payments/" + pathPart(item.paymentId) + "/reconcile", { decisionReference: text(form, "reference") })}>
         <Input name="reference" label="Reconciliation decision reference" maxLength={200} />
       </Submit>}
-      {item.paymentId && <Submit title="Apply verified reversal" onChange={reload} submit={form =>
+      {item.paymentId && <Submit title="Apply verified reversal" disclosure="Apply verified reversal" confirmation="Apply this verified reversal to the existing order?" onChange={reload} submit={form =>
         write(api, "/payments/" + pathPart(item.paymentId) + "/reversals", { evidenceReference: text(form, "reference") })}>
         <Input name="reference" label="Verified refund or chargeback reference" maxLength={200} />
       </Submit>}
@@ -459,54 +435,146 @@ function Commerce({ api, extras, partnerId }) {
   </>;
 }
 
-function Institution({ partnerId, buildApi, flags, proof, extras, onBack }) {
-  const [section, setSection] = useState("agreement");
+
+function InstitutionOverview({ partner, onSection, flags }) {
+  const onboarding = [
+    ["Agreements", partner.agreementVersion ? "Published version " + partner.agreementVersion : "Agreement publication pending", "agreement"],
+    ["Branding", partner.brandingVersion ? "Approved version " + partner.brandingVersion : "Branding approval pending", "brand"],
+    ["Memberships", "Manage access for verified ACG identities", "members"],
+    ["Invitations", flags?.activation ? "Invite a verified institutional contact" : "New invitations paused", "invitations"],
+  ];
+  return <div className="partner-onboarding">
+    <section className="partner-detail-card">
+      <h3>Institution profile</h3>
+      <Facts facts={[
+        ["Legal name", partner.legalName], ["Public slug", partner.slug], ["Primary contact", partner.primaryContact?.name],
+        ["Work email", partner.primaryContact?.email], ["Created", partner.createdAt && dateTime(partner.createdAt)],
+        ["Activated", partner.activatedAt && dateTime(partner.activatedAt)],
+      ]} />
+    </section>
+    <section className="partner-detail-card">
+      <h3>Onboarding</h3>
+      <div className="partner-onboarding-links">
+        {onboarding.map(([name, description, id]) => <button type="button" key={id} onClick={() => onSection(id)}>
+          <span><strong>{name}</strong><small>{description}</small></span><ArrowRight size={14} aria-hidden="true" />
+        </button>)}
+      </div>
+    </section>
+  </div>;
+}
+
+function Institution({ partnerId, buildApi, flags, proof, extras, onBack, onChanged }) {
+  const [section, setSection] = useState("onboarding");
+  const heading = useRef(null);
   const api = useCallback((path, options) => buildApi("/" + pathPart(partnerId) + (path === "/" ? "" : path), options), [buildApi, partnerId]);
   const read = useCallback(signal => api("/", { signal }), [api]);
   const resource = useResource(partnerId, read);
-  const modules = [["agreement", "Agreements", Agreements], ["brand", "Branding", Branding], ["members", "Memberships", Memberships]];
+  const loadedPartnerId = resource.data?.partnerId;
+  useEffect(() => { if (loadedPartnerId) heading.current?.focus(); }, [loadedPartnerId]);
+  const modules = [["onboarding", "Onboarding", InstitutionOverview], ["agreement", "Agreements", Agreements],
+    ["brand", "Branding", Branding], ["members", "Memberships", Memberships], ["invitations", "Invitations", Invitations]];
   if (flags?.students) modules.push(["students", "Student allocations", Students]);
-  if (flags?.promotions) modules.push(["campaign", "Campaigns", Campaigns]);
-  if (flags?.admin || flags?.commerce || flags?.settlements) modules.push(["commerce", "Finance and attribution", Commerce]);
-  if (proof?.AdminCertificateOversight) modules.push(["certificates", "Certificates", proof.AdminCertificateOversight]);
-  if (extras?.readAnalytics) modules.push(["analytics", "Institutional analytics", Analytics]);
-  const Panel = modules.find(([id]) => id === section)?.[2] ?? Agreements;
-  return <DataState resource={resource}>{partner => <>
-    <div className="px-actions"><button className="px-button px-secondary" type="button" onClick={onBack}>Partner registry</button><h2>{partner.displayName}</h2></div>
-    <Facts facts={[["Legal name", partner.legalName], ["Slug", partner.slug], ["Status", label(partner.status)], ["Primary contact", partner.primaryContact?.email]]} />
-    {partner.activatedAt && ["ACTIVE", "SUSPENDED"].includes(partner.status) && <Confirm
-      submit={() => write(api, "/", { status: partner.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" }, "PATCH")} onChange={resource.reload}
-      message={partner.status === "ACTIVE" ? "Suspend new operations for this institution?" : "Restore institutional access?"}>
-      {partner.status === "ACTIVE" ? "Suspend institution" : "Restore institution"}
-    </Confirm>}
-    <nav className="px-tabs" aria-label="Institutional administration">{modules.map(([id, name]) => <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{name}</button>)}</nav>
-    <Panel key={section} {...{ api, flags, partnerId, extras }} />
-  </>}</DataState>;
+  modules.push(["campaign", "Promotions", Campaigns]);
+  if (flags?.admin || flags?.commerce || flags?.settlements) modules.push(["commerce", "Finance", Commerce]);
+  if (proof?.AdminCertificateOversight) modules.push(["certificates", "Payout proof", proof.AdminCertificateOversight]);
+  if (extras?.readAnalytics) modules.push(["analytics", "Analytics", Analytics]);
+  const [, panelTitle, Panel] = modules.find(([id]) => id === section) ?? modules[0];
+  const unavailable = [!flags?.commerce && "Commission processing is paused.", !flags?.settlements && "New settlements are paused."].filter(Boolean);
+
+  return <div className="partner-institution">
+    <button className="partner-back" type="button" onClick={onBack}><ArrowLeft size={15} /> Partner registry</button>
+    <DataState resource={resource} loading="Loading the institution…">{partner => <>
+      <header className="partner-institution-header">
+        <div>
+          <div className="partner-heading-line"><h2 tabIndex={-1} ref={heading}>{partner.displayName}</h2><PartnerBadge status={partner.status} /></div>
+          <p>Institutional partner <span aria-hidden="true">·</span> {partner.slug}</p>
+        </div>
+        {partner.activatedAt && ["ACTIVE", "SUSPENDED"].includes(partner.status) && <Confirm
+          submit={() => write(api, "/", { status: partner.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" }, "PATCH")}
+          onChange={() => { resource.reload(); onChanged(); }}
+          message={partner.status === "ACTIVE" ? "Suspend new operations for this institution?" : "Restore institutional access?"}>
+          {partner.status === "ACTIVE" ? "Suspend institution" : "Restore institution"}
+        </Confirm>}
+      </header>
+      <label className="partner-section-picker partner-filter"><span>Institution section</span>
+        <select value={section} onChange={event => setSection(event.target.value)}>{modules.map(([id, name]) =>
+          <option value={id} key={id}>{name}</option>)}</select>
+      </label>
+      <nav className="partner-tabbar partner-section-tabs" aria-label="Institutional administration">{modules.map(([id, name]) =>
+        <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{name}</button>)}</nav>
+      <section className="partner-detail-content" aria-label={panelTitle}>
+        {section === "campaign" && !flags?.promotions ? <div className="partner-inline-note">Promotions are paused. New campaigns and voucher issuance are unavailable.</div> : <>
+          {section === "commerce" && unavailable.length > 0 && <p className="partner-inline-note">
+            {unavailable.join(" ")} Authorised servicing stays available for existing records.
+          </p>}
+          <Panel key={section} {...{ api, flags, partnerId, extras, partner, onSection: setSection }} />
+        </>}
+      </section>
+    </>}</DataState>
+  </div>;
 }
 
-function Registry({ api, onOpen, application }) {
-  return <AdminList api={api} path="/" empty="No partner records have been provisioned." render={item => <article key={item.partnerId} className="px-record">
-    <h3>{item.displayName}</h3>
-    <Facts facts={[["Legal name", item.legalName], ["Programme", programmes.find(p => p.id === item.category)?.name], ["Status", label(item.status)], ["Slug", item.slug]]} />
-    {item.category === "INSTITUTIONAL" && <button className="px-button px-secondary" type="button" onClick={() => onOpen(item.partnerId)}>Manage institution</button>}
-  </article>}>{reload => <Provision key={application?.applicationId || "direct"} api={api} onChange={reload} application={application} />}</AdminList>;
+const displayCount = value => Number.isSafeInteger(value) ? value.toLocaleString() : "—";
+
+function Workspace({ api, flags, proof, extras }) {
+  const [view, setView] = useState("registry");
+  const [selection, setSelection] = useState(null);
+  const [provision, setProvision] = useState(null);
+  const [refresh, setRefresh] = useState(0);
+  const registryRead = useCallback(signal => readRegistry(api, signal), [api]);
+  const reviewRead = useCallback(signal => readReviewCount(api, signal), [api]);
+  const registry = useResource("partner-registry", registryRead);
+  const reviews = useResource("partner-review-count", reviewRead);
+  const refreshOverview = () => { registry.reload(); reviews.reload(); setRefresh(value => value + 1); };
+  const registryHeading = useRef(null);
+  const pending = registry.data?.filter(item => item.status === "PENDING").length;
+  const active = registry.data?.filter(item => item.status === "ACTIVE").length;
+  return <>
+    <div hidden={Boolean(selection)}>
+      <header className="partner-workspace-header">
+        <div><h2 ref={registryHeading} tabIndex={-1}>Partnership management</h2><p>Manage partner records, applications and institutional onboarding.</p></div>
+        <div className="partner-header-actions">
+          <button type="button" className="partner-button partner-icon" aria-label="Refresh partnership data" onClick={refreshOverview}><RefreshCw size={16} /></button>
+          <button type="button" className="partner-button partner-primary" onClick={() => setProvision({})}><Plus size={16} /> New Partner</button>
+        </div>
+      </header>
+      <div className="partner-kpis" aria-label="Partnership overview">
+        <Kpi label="Total partners" value={displayCount(registry.data?.length)} />
+        <Kpi label="Active partners" value={displayCount(active)} />
+        <Kpi label="Onboarding" value={displayCount(pending)} />
+        <Kpi label="Awaiting review" value={displayCount(reviews.data)} />
+      </div>
+      {reviews.error && <Feedback error={reviews.error} onRetry={reviews.reload}>Application totals couldn’t load.</Feedback>}
+      <nav className="partner-tabbar" aria-label="Partnership management sections">
+        <button type="button" aria-current={view === "registry" ? "page" : undefined} onClick={() => setView("registry")}>Partner registry</button>
+        <button type="button" aria-current={view === "applications" ? "page" : undefined} onClick={() => setView("applications")}>Applications
+          {Number.isSafeInteger(reviews.data) && reviews.data > 0 && <span className="partner-tab-count">{reviews.data.toLocaleString()}</span>}
+        </button>
+      </nav>
+      <div hidden={view !== "registry"}><Registry resource={registry} onOpen={row => setSelection(row.partnerId)} /></div>
+      {view === "applications" && <Applications key={refresh} api={api} refreshMetrics={reviews.reload} onProvision={application => setProvision({ application })} />}
+    </div>
+    {selection && <Institution key={selection} partnerId={selection} buildApi={api} flags={flags} proof={proof} extras={extras}
+      onChanged={registry.reload} onBack={() => {
+        setSelection(null);
+        setView("registry");
+        requestAnimationFrame(() => registryHeading.current?.focus());
+      }} />}
+    {provision && <ProvisionDrawer api={api} application={provision.application} close={() => setProvision(null)} onCreated={partner => {
+      setProvision(null);
+      refreshOverview();
+      setView("registry");
+      setSelection(partner.partnerId);
+    }} />}
+  </>;
 }
 
 export default function PartnersAdmin({ getAccessToken, flags, proof, extras }) {
-  const [view, setView] = useState("applications");
-  const [selection, setSelection] = useState(null);
-  const [sourceApplication, setSourceApplication] = useState(null);
   const api = useCallback((path, options) => partnerRequest(path, { ...options, getAccessToken, scope: "admin" }), [getAccessToken]);
   const check = useCallback(signal => api("/?pageSize=1", { signal }), [api]);
   const permission = useResource("partner-super-admin", check);
-  return <section className="px-admin">
-    {permission.error?.code === "MFA_REQUIRED" ? <PartnerMfa onVerified={permission.reload} /> : <DataState resource={permission}>{() => selection ? <Institution key={selection} partnerId={selection} buildApi={api} flags={flags} proof={proof} extras={extras} onBack={() => setSelection(null)} /> : <>
-      <nav className="px-tabs" aria-label="ACG Partners administration">
-        {[["applications", "Applications"], ["registry", "Partner registry"]].map(([id, title]) =>
-          <button type="button" key={id} aria-current={view === id ? "page" : undefined} onClick={() => { setSourceApplication(null); setView(id); }}>{title}</button>)}
-      </nav>
-      {view === "applications" ? <Applications api={api} provision={application => { setSourceApplication(application); setView("registry"); }} />
-        : <Registry api={api} onOpen={setSelection} application={sourceApplication} />}
-    </>}</DataState>}
+  return <section className="px-admin partner-admin">
+    {permission.error?.code === "MFA_REQUIRED" ? <PartnerMfa onVerified={permission.reload} />
+      : <DataState resource={permission}>{() => <Workspace {...{ api, flags, proof, extras }} />}</DataState>}
   </section>;
 }
