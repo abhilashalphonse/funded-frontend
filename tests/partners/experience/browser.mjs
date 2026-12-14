@@ -201,6 +201,13 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
         : { state: "PROVISIONING", redemptionId: "fixture-redemption" });
     }
     if (path === "/api/admin/me") return data({ role: "SUPER_ADMIN" });
+    if (path === "/api/admin/partners/institutions/invite" && post) {
+      const partner = { displayName: body.institutionName, legalName: body.institutionName, slug: "elan-trading-academy",
+        primaryContact: { name: body.contactName, email: body.email }, category: "INSTITUTIONAL",
+        partnerId: "fixture-new-partner", status: "PENDING", createdAt };
+      registry.unshift(partner);
+      return data({ ...partner, invitation: { invitationId: "fixture-owner-invite", delivery: "PENDING" } }, 201);
+    }
     if (path === "/api/admin/partners/" || path === "/api/admin/partners") {
       if (post) {
         const partner = { ...body, partnerId: "fixture-new-partner", status: "PENDING", createdAt };
@@ -549,22 +556,17 @@ try {
 
         await page.getByRole("button", { name: "New Partner" }).click();
         const provision = page.getByRole("dialog", { name: "New Partner" });
-        await provision.getByLabel("Display name").fill("Élan Market Academy");
-        const slug = provision.getByLabel("Public slug", { exact: true });
-        assert.equal(await slug.inputValue(), "elan-market-academy");
-        await slug.fill("Invalid slug");
-        assert.equal(await slug.evaluate(input => input.checkValidity()), false);
-        await slug.fill("elan-markets");
-        await provision.getByLabel("Display name").fill("Élan Trading Academy");
-        assert.equal(await slug.inputValue(), "elan-markets");
-        await provision.getByLabel("Legal name").fill("Élan Trading Academy Ltd");
+        assert.equal(await provision.locator("input").count(), 3);
+        await provision.getByLabel("Institution name").fill("Élan Trading Academy");
         await provision.getByLabel("Contact name").fill("Alex Example");
-        await provision.getByLabel("Contact email").fill("elan@example.test");
+        await provision.getByLabel("Email address").fill("elan@example.test");
         await screenshot(page, "partners-admin-drawer-" + engine + ".png", false);
-        await provision.getByRole("button", { name: "Create partner", exact: true }).click();
+        await provision.getByRole("button", { name: "Create & Send Invitation", exact: true }).click();
         await page.getByRole("heading", { name: "Élan Trading Academy" }).waitFor();
-        const created = tracked.find(call => call.method === "POST" && call.path === "/api/admin/partners/");
-        assert.equal(created.body.slug, "elan-markets");
+        await page.getByText("Owner invitation queued for elan@example.test.", { exact: true }).waitFor();
+        const created = tracked.find(call => call.method === "POST" && call.path === "/api/admin/partners/institutions/invite");
+        assert.deepEqual(created.body, { institutionName: "Élan Trading Academy", contactName: "Alex Example", email: "elan@example.test" });
+        assert.ok(created.headers["idempotency-key"]);
         await page.getByRole("button", { name: "Partner registry" }).filter({ visible: true }).click();
 
         await page.getByRole("navigation", { name: "Partnership management sections" }).getByRole("button", { name: /Applications/ }).click();
@@ -590,7 +592,7 @@ try {
         await section("commerce", "Finance");
         await page.getByText("Commission processing is paused. New settlements are paused.", { exact: false }).waitFor();
         await section("invitations", "Invitations");
-        await page.getByText("Invite a preapproved partner", { exact: true }).waitFor();
+        await page.getByText("Advanced invitation options", { exact: true }).waitFor();
         await section("certificates", "Payout proof");
         await page.getByRole("heading", { name: "Certificate oversight" }).waitFor();
         await section("analytics", "Analytics");

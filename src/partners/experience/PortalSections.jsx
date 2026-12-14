@@ -288,7 +288,8 @@ function MoneyList({ items, empty, settlement }) {
   const columns = [
     { name: "Reference", value: item => item.settlementId ?? item.entryId },
     { name: "Amount", value: financialAmount },
-    { name: "Status", value: item => <PortalStatus value={item.clearanceState ?? item.state ?? item.status} /> },
+    { name: "Status", value: item => <PortalStatus value={settlement && item.state === "RECONCILIATION"
+      ? "PROCESSING" : item.clearanceState ?? item.state ?? item.status} /> },
     { name: "Date", value: item => dateTime(item.createdAt) },
   ];
   return <PortalTable title={settlement ? "Settlement records" : "Commission records"} items={items} columns={columns} itemKey={item => item.settlementId ?? item.entryId} />;

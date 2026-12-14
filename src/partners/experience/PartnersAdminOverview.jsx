@@ -4,11 +4,10 @@ import AdminDataGrid from "../../components/admin/AdminDataGrid.jsx";
 import { Badge } from "../../components/admin/AdminMetrics.jsx";
 import { ActionFeedback, DataState, Facts, Feedback, Field } from "./components.jsx";
 import { useAction, useResource } from "./hooks.js";
-import { partnerStatuses, suggestSlug } from "./adminRegistry.js";
+import { partnerStatuses } from "./adminRegistry.js";
 import { dateTime, label, pathPart, programmes, records, safeLink } from "./model.js";
 
 const applicationStatuses = ["SUBMITTED", "IN_REVIEW", "APPROVED", "DECLINED"];
-const slugPattern = "[a-z0-9]+(-[a-z0-9]+)*";
 const programmeName = id => programmes.find(item => item.id === id)?.name ?? label(id);
 
 export function PartnerBadge({ status }) {
@@ -36,11 +35,16 @@ const registryColumns = [
   { key: "createdAt", label: "Created", render: row => dateTime(row.createdAt) },
 ];
 
-export function Registry({ resource, onOpen }) {
+export function Registry({ resource, onOpen, onActions }) {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [category, setCategory] = useState("");
   const search = query.trim().toLowerCase();
+  const columns = [...registryColumns, {
+    key: "actions", label: "Actions", render: row => row.category === "INSTITUTIONAL" && <button type="button"
+      className="partner-button" aria-label={"Actions for " + row.displayName}
+      onClick={event => { event.stopPropagation(); onActions(row); }}>Actions</button>,
+  }];
   return <section aria-labelledby="registry-heading" className="partner-collection">
     <div className="partner-section-heading"><h3 id="registry-heading">Partner registry</h3></div>
     <div className="partner-filter-bar">
@@ -59,7 +63,7 @@ export function Registry({ resource, onOpen }) {
       return <>
         <p className="partner-count" role="status">{rows.length.toLocaleString()} {rows.length === 1 ? "partner" : "partners"}</p>
         <AdminDataGrid key={JSON.stringify([search, status, category])} tableId="partner-registry" simple defaultPageSize={10}
-          columns={registryColumns} rows={rows} onRow={onOpen} canOpenRow={row => row.category === "INSTITUTIONAL"} rowLabel={row => "Open " + row.displayName + " details"}
+          columns={columns} rows={rows} onRow={onOpen} canOpenRow={row => row.category === "INSTITUTIONAL"} rowLabel={row => "Open " + row.displayName + " details"}
           empty={filtered ? "No partners match these filters." : "No partners have been provisioned."} />
       </>;
     }}</DataState>
@@ -88,52 +92,37 @@ export function PartnerDrawer({ title, subtitle, close, busy, children }) {
 }
 
 export function ProvisionDrawer({ api, application, close, onCreated }) {
-  const [displayName, setDisplayName] = useState(application?.business.organisationName ?? "");
-  const [manualSlug, setManualSlug] = useState(null);
+  const attempt = useRef(null);
   const action = useAction();
-  const suggestion = suggestSlug(displayName);
   return <PartnerDrawer title="New Partner"
-    subtitle={application ? "From approved application · " + application.business.organisationName : "Provision an institutional workspace."}
+    subtitle={application ? "From approved application · " + application.business.organisationName : "Invite the institution’s Owner to activate its workspace."}
     close={close} busy={action.busy}>
     <form className="px-form" onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
       const read = key => String(values.get(key) ?? "").trim();
       void action.run(async () => {
-        const partner = await api("/", { method: "POST", body: {
-          category: "INSTITUTIONAL", displayName: read("displayName"), legalName: read("legalName"), slug: read("slug"),
-          primaryContact: { name: read("contactName"), email: read("contactEmail") },
+        const body = {
+          institutionName: read("institutionName"), contactName: read("contactName"), email: read("email"),
           ...(application && { sourceApplicationId: application.applicationId }),
-        } });
-        if (!partner?.partnerId) throw new Error("The new partner could not be confirmed.");
-        onCreated(partner);
+        };
+        const signature = JSON.stringify(body);
+        if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
+        const partner = await api("/institutions/invite", { method: "POST", body, idempotencyKey: attempt.current.key });
+        if (!partner?.partnerId || !partner?.invitation?.invitationId) throw new Error("The institution and invitation could not be confirmed.");
+        onCreated(partner, body.email);
       });
     }}>
       <fieldset className="partner-create-fields" disabled={action.busy}>
-        <legend>Institution</legend>
-        <div className="px-grid2">
-          <Field label="Display name"><input name="displayName" required maxLength={120} value={displayName} onChange={event => setDisplayName(event.target.value)} /></Field>
-          <Field label="Legal name"><input name="legalName" required maxLength={180} defaultValue={application?.business.organisationName} /></Field>
-        </div>
-        <Field label="Public slug"><input name="slug" required minLength={2} maxLength={60} pattern={slugPattern}
-          autoCapitalize="none" spellCheck={false} aria-describedby="partner-slug-help"
-          value={manualSlug ?? suggestion} onChange={event => setManualSlug(event.target.value)} /></Field>
-        <div className="partner-slug-help" id="partner-slug-help">
-          <span>Use 2–60 lowercase letters, digits or single hyphens.</span>
-          {manualSlug !== null && manualSlug !== suggestion && <button className="partner-link" type="button" onClick={() => setManualSlug(null)}>Use suggested slug</button>}
-        </div>
-      </fieldset>
-      <fieldset className="partner-create-fields" disabled={action.busy}>
-        <legend>Primary contact</legend>
-        <div className="px-grid2">
-          <Field label="Contact name"><input name="contactName" required maxLength={120} defaultValue={application?.contact.name} /></Field>
-          <Field label="Contact email"><input name="contactEmail" required type="email" maxLength={254} defaultValue={application?.contact.email} /></Field>
-        </div>
+        <legend>Institution and Owner contact</legend>
+        <Field label="Institution name"><input name="institutionName" required maxLength={120} defaultValue={application?.business.organisationName} /></Field>
+        <Field label="Contact name"><input name="contactName" required maxLength={120} defaultValue={application?.contact.name} /></Field>
+        <Field label="Email address"><input name="email" required type="email" maxLength={254} defaultValue={application?.contact.email} /></Field>
       </fieldset>
       <ActionFeedback action={action} />
       <div className="partner-drawer-actions">
         <button type="button" className="partner-button" disabled={action.busy} onClick={close}>Cancel</button>
-        <button type="submit" className="partner-button partner-primary" disabled={action.busy}>{action.busy ? "Creating…" : "Create partner"} <ArrowRight size={15} /></button>
+        <button type="submit" className="partner-button partner-primary" disabled={action.busy}>{action.busy ? "Creating…" : "Create & Send Invitation"} <ArrowRight size={15} /></button>
       </div>
     </form>
   </PartnerDrawer>;
@@ -185,8 +174,8 @@ function ApplicationReview({ item, api, close, onReviewed, onProvision }) {
       <ActionFeedback action={action} />
       <div className="partner-drawer-actions"><button type="submit" className="partner-button partner-primary" disabled={action.busy}>{action.busy ? "Saving…" : "Record decision"}</button></div>
     </form>}
-    {item.status === "APPROVED" && item.category === "INSTITUTIONAL" && <div className="partner-drawer-actions">
-      <button className="partner-button partner-primary" type="button" onClick={() => onProvision(item)}>Provision institution <ArrowRight size={15} /></button>
+    {onProvision && item.status === "APPROVED" && item.category === "INSTITUTIONAL" && <div className="partner-drawer-actions">
+      <button className="partner-button partner-primary" type="button" onClick={() => onProvision(item)}>Create institution & invite <ArrowRight size={15} /></button>
     </div>}
   </PartnerDrawer>;
 }
@@ -225,7 +214,7 @@ export function Applications({ api, onProvision, refreshMetrics }) {
       </>;
     }}</DataState>
     {selected && <ApplicationReview item={selected} api={api} close={() => setSelected(null)}
-      onProvision={item => { setSelected(null); onProvision(item); }}
+      onProvision={onProvision ? item => { setSelected(null); onProvision(item); } : undefined}
       onReviewed={() => {
         setSelected(null);
         setNotice("Application decision recorded.");
