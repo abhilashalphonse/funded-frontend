@@ -37,7 +37,8 @@ if (parts[2] === "invitations") content = <PartnerInvitationPage />;
 function AdminFixture() {
   const { getAccessToken } = useAuth();
   const extras = usePartnerAdminExtras(getAccessToken);
-  return <AdminDashboard partnersEnabled partnerFlags={{ admin: true, activation: true, students: true, promotions: false, commerce: false, settlements: false }}
+  const campaignsOpen = sessionStorage.getItem("portal-fixture-mode") === "campaigns-open";
+  return <AdminDashboard partnersEnabled partnerFlags={{ admin: true, activation: true, students: true, promotions: campaignsOpen, commerce: campaignsOpen, settlements: false }}
     partnerProof={partnerProof} partnerAdminExtras={extras} />;
 }
 

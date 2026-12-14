@@ -141,6 +141,11 @@
 .ip-page-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 12px; color: var(--px-muted); font-size: .8rem; }
 .ip-page-controls > span { margin-right: auto; }
 .ip-campaigns { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); }
+.ip-referral-links { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,315px),1fr)); }
+.ip-referral-link { min-width: 0; padding: 14px; border: 1px solid rgba(255,255,255,.09); border-radius: 14px; background: rgba(255,255,255,.025); }
+.ip-referral-link > p { margin: 4px 0 0; color: var(--ip-muted, #a3a3a3); font-size: .82rem; }
+.ip-referral-link .px-copy { margin-bottom: 0; }
+.ip-referral-link .px-copy input { min-width: 0; text-overflow: ellipsis; }
 .ip-campaign { min-width: 0; padding: 18px; border: 1px solid var(--px-border); border-radius: 13px; background: var(--ip-raised); }
 .ip-record-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .ip-record-heading h4 { font-weight: 640; overflow-wrap: anywhere; }

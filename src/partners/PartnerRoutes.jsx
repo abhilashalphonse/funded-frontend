@@ -2,12 +2,21 @@ import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../AuthContext.jsx";
 import { fetchPartnerIdentity, fetchPartnerRelease, partnerRequest } from "./api.js";
 import {
-  PartnerInvitationPage, PartnerPortal, PartnerReferralPage, PartnersPage, StudentClaimPage,
+  PartnerInvitationPage, PartnerPortal, PartnersPage, StudentClaimPage,
 } from "./experience/index.jsx";
 import { ApprovedMarketingAssets, InstitutionalAchievements, AdminCertificateOversight } from "./proof/PartnerProof.jsx";
-import { cacheInviteCredential, inviteCredential, rememberPartnerReturn, saveReferral } from "./navigation.js";
+import { cacheInviteCredential, inviteCredential, referralDestination, rememberPartnerReturn, saveReferral } from "./navigation.js";
 
 export const partnerProof = { ApprovedMarketingAssets, InstitutionalAchievements, AdminCertificateOversight };
+
+function ReferralRedirect({ route, release }) {
+  const [{ href, offer }] = useState(() => referralDestination(route, release, location));
+  useEffect(() => {
+    saveReferral(offer);
+    location.replace(href);
+  }, [href, offer]);
+  return <main className="p-8"><a href={href}>Open ACG Funded accounts</a></main>;
+}
 
 export function usePartnerRelease() {
   const [release, setRelease] = useState(null);
@@ -47,11 +56,7 @@ export function usePartnerAdminExtras(getAccessToken) {
 export default function PartnerRoutes({ route, release }) {
   const { getAccessToken } = useAuth();
   const [token, setToken] = useState(() => inviteCredential());
-  const [query] = useState(() => {
-    const fragment = route.screen === "referral" && new URLSearchParams(location.hash.slice(1));
-    return fragment && fragment.has("campaignId") ? fragment : new URLSearchParams(location.search);
-  });
-  const [tab, setTab] = useState(() => query.get("tab"));
+  const [tab, setTab] = useState(() => new URLSearchParams(location.search).get("tab"));
   useEffect(() => {
     if (route.screen !== "invite" && route.screen !== "claim") return;
     const readCredential = () => { if (location.hash) setToken(inviteCredential()); };
@@ -62,7 +67,6 @@ export default function PartnerRoutes({ route, release }) {
     if ((route.screen === "invite" || route.screen === "claim") && token && location.hash && cacheInviteCredential(token)) {
       history.replaceState(null, "", location.pathname);
     }
-    if (route.screen === "referral" && (location.search || location.hash)) history.replaceState(null, "", location.pathname);
   }, [route.screen, token]);
   const operations = useMemo(() => partnerId => {
     const path = "/portal/institutions/" + encodeURIComponent(partnerId);
@@ -85,16 +89,6 @@ export default function PartnerRoutes({ route, release }) {
   if (route.screen === "invite" && (release.activation || token)) return <PartnerInvitationPage key={token} token={token} onAuthRedirect={onAuthRedirect} />;
   // Accepted student claims may still be read and retried after intake is paused.
   if (route.screen === "claim" && (release.students || token)) return <StudentClaimPage key={token} token={token} onAuthRedirect={onAuthRedirect} />;
-  if (route.screen === "referral" && release.publicPage) {
-    if (release.commerce !== true) return <main className="px-wrap px-journey">
-      <h1>Partner referrals are paused</h1>
-      <p>Purchases during the pause do not earn partner commission.</p>
-      <a className="px-button" href="/">Explore ACG Funded</a>
-    </main>;
-    return <PartnerReferralPage slug={route.slug} campaignId={query.get("campaignId")} voucherCode={query.get("voucherCode")} onContinue={referral => {
-      saveReferral(referral);
-      location.assign("/");
-    }} />;
-  }
+  if (route.screen === "referral") return <ReferralRedirect route={route} release={release} />;
   return <main className="p-8"><h1>ACG Partners is unavailable</h1><a href="/">Return to ACG Funded</a></main>;
 }

@@ -207,10 +207,21 @@ export function PromoteSection({ api, canManage, operations, Proof, partnerId, s
   const read = useCallback(signal => api("/campaigns?page=" + page, { signal }), [api, page]);
   const campaigns = useResource(referralEnabled && promotionsEnabled ? page : null, read);
   return <div className="ip-section-stack">
-    {!referralEnabled && <PortalNotice title="Referrals are paused">Referral links and promotional offers are unavailable while commission earnings are paused.</PortalNotice>}
-    {referralEnabled && !promotionsEnabled && <PortalNotice title="Promotional campaigns are paused">Your evergreen referral link is still available.</PortalNotice>}
-    {referralEnabled && slug && <PortalPanel title="Evergreen referral link" description="Share your institution’s ongoing referral link.">
-      <CopyLink value={"/r/" + pathPart(slug)} label="Evergreen referral link" />
+    {!referralEnabled && <PortalNotice title="Referrals are paused">Purchases during the pause earn no commission. Referral links will be available to share when earnings open.</PortalNotice>}
+    {referralEnabled && !promotionsEnabled && <PortalNotice title="Promotional campaigns are paused">Standard referral links are available to share.</PortalNotice>}
+    {referralEnabled && slug && <PortalPanel title="Referral links" description="Share the storefront or open a specific product. Ordinary referrals use standard ACG Funded pricing.">
+      <div className="ip-referral-links">
+        {[
+          ["All accounts", "", "Open the storefront with your permanent institution link."],
+          ["Instant Account", "/instant", "Open Instant account sizes and launch pricing."],
+          ["1-Step Challenge", "/1-step", "Open the Challenge builder with 1-Step selected."],
+          ["2-Step Challenge", "/2-step", "Open the Challenge builder with 2-Step selected."],
+        ].map(([title, product, description]) => <article className="ip-referral-link" key={title}>
+          <div className="ip-record-heading"><h4>{title}</h4><Link2 size={16} aria-hidden="true" /></div>
+          <p>{description}</p>
+          <CopyLink value={"/r/" + pathPart(slug) + product} label={title + " referral link"} />
+        </article>)}
+      </div>
     </PortalPanel>}
     {referralEnabled && promotionsEnabled && <PortalPanel title="Approved campaigns" description="Check eligible products and remaining capacity before sharing an offer.">
       <DataState resource={campaigns}>{data => {
@@ -317,9 +328,12 @@ function Withdrawal({ api, instructions, onChange }) {
     }, "Withdrawal requested.");
   }}>
     <h4>Request a withdrawal</h4>
-    <PortalSelect title="Approved settlement destination" name="railReference" required>{instructions.destinations.map(item =>
+    <p className="ip-empty">Withdraw cleared earnings on demand. The minimum is $10 equivalent.</p>
+    <PortalSelect title="Approved settlement destination" name="railReference" required
+      defaultValue={instructions.destinations.find(item => item.railReference === instructions.currentRailReference)?.railReference}>
+      {instructions.destinations.map(item =>
       <option key={item.railReference} value={item.railReference}>{item.label} · {item.currency}</option>)}</PortalSelect>
-    <Field label="Amount in USD"><input type="number" name="amount" min="0.01" step="0.01" required /></Field>
+    <Field label="Amount in USD"><input type="number" name="amount" min="10" step="0.01" required /></Field>
     <div><button className="px-button" disabled={action.busy}>{action.busy ? "Requesting…" : "Request withdrawal"}</button></div>
     <ActionFeedback action={action} />
   </form>;
@@ -364,8 +378,9 @@ export function EarnSection({ api, canWithdraw, Analytics, partnerId, canReadMet
     {(!commissionEnabled || !settlementsEnabled) && <PortalNotice title={
       !commissionEnabled && !settlementsEnabled ? "New earnings and withdrawals are paused" : !commissionEnabled ? "New commission earnings are paused" : "Withdrawals are currently unavailable"
     }>{!commissionEnabled ? "Purchases made during the pause do not accrue commission. " : ""}Your recorded activity remains available below.</PortalNotice>}
+    {canReadMetrics && <AcquisitionFunnel read={readFunnel} />}
     <div className="ip-earn-grid">
-      <PortalPanel title="Commission history">
+      <PortalPanel title="Commission balance" description="Commission clears seven days after confirmed payment.">
         <DataState resource={entries}>{data => <>
           {data?.balances && <dl className="ip-metrics ip-balance-grid">
             {[["Available", "availableMinor"], ["Cleared", "clearedMinor"], ["Pending", "pendingMinor"], ["Paid", "paidMinor"]].map(([title, key]) =>
@@ -393,7 +408,6 @@ export function EarnSection({ api, canWithdraw, Analytics, partnerId, canReadMet
         </>}</DataState>}
       </PortalPanel>
     </div>
-    {canReadMetrics && <AcquisitionFunnel read={readFunnel} />}
     {Analytics && <div className="ip-proof"><Analytics partnerId={partnerId} /></div>}
   </div>;
 }

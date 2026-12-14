@@ -9,7 +9,7 @@ import PartnerMfa from "./Mfa.jsx";
 import { PAYOUT_FREQUENCY_OPTIONS } from "../../utils/challengeRules.js";
 import { ActionFeedback, Brand, CopyLink, DataState, Facts, Feedback, Field } from "./components.jsx";
 import { useAction, useResource } from "./hooks.js";
-import { dateTime, financialAmount, label, pathPart, records, roles } from "./model.js";
+import { dateTime, financialAmount, label, minorUnits, pathPart, records, roles } from "./model.js";
 import { partnerRequest, readCollection } from "./transport.js";
 
 const text = (form, key) => String(form.get(key) || "").trim();
@@ -406,13 +406,22 @@ function Students({ api, buildApi, extras, partnerId }) {
   </>;
 }
 
-function Campaigns({ api }) {
-  return <AdminList api={api} path="/campaigns" empty="No campaigns have been created." render={(item, reload) => {
+function Campaigns({ api, flags, partner }) {
+  const canManage = flags?.promotions === true;
+  const canCreate = canManage && partner?.status === "ACTIVE";
+  return <>
+    {!canManage && <p className="partner-inline-note">Promotions are paused. Previously recorded campaigns remain available for review.</p>}
+    {canManage && !canCreate && <p className="partner-inline-note">Activate this institution before creating a campaign.</p>}
+    <AdminList api={api} path="/campaigns" empty="No campaigns have been created." render={(item, reload) => {
     const path = "/campaigns/" + pathPart(item.campaignId);
-    return <article className="px-record" key={item.campaignId}><h3>Campaign {item.campaignId}</h3>
-      <Facts facts={[["Status", label(item.state)], ["Discount", item.discountBps / 100 + "%"], ["Remaining", item.remaining], ["Capacity", item.quantity], ["Expiry", dateTime(item.endsAt)], ["Exclusive order attribution", item.exclusiveAttribution ? "Yes" : "No"]]} />
-      <CopyLink value={item.distributionPath} label="Approved campaign link" />
-      {item.state !== "CANCELLED" && <details><summary>Manage campaign capacity and availability</summary><Submit title="Save campaign change" onChange={reload} submit={form => {
+    const products = item.eligibleProducts?.map(product => product.productCode === "1step" ? "1-Step" : "2-Step");
+    const title = products?.length ? [...new Set(products)].join(" and ") + " Challenge offer" : "Challenge campaign";
+    return <article className="px-record" key={item.campaignId}>
+      <div className="partner-record-heading"><h3>{title}</h3><PartnerBadge status={item.state} /></div>
+      <Facts facts={[["Discount", item.discountBps / 100 + "%"], ["Available", item.remaining], ["Capacity", item.quantity], ["Expires", dateTime(item.endsAt)],
+        ["Distribution", label(item.distributionMode)], ["Exclusive order attribution", item.exclusiveAttribution ? "Yes" : "No"], ["Reference", item.campaignId]]} />
+      {canManage && flags?.commerce && <CopyLink value={item.distributionPath} label="Approved campaign link" />}
+      {canManage && item.state !== "CANCELLED" && <details><summary>Manage campaign capacity and availability</summary><Submit title="Save campaign change" onChange={reload} submit={form => {
         const action = form.get("action");
         if (action === "EXTEND" && !form.get("endsAt")) throw new Error("Enter the new expiry.");
         if (action === "INCREASE_CAPACITY" && !form.get("quantity")) throw new Error("Enter the new capacity.");
@@ -422,7 +431,7 @@ function Campaigns({ api }) {
         <Input name="endsAt" label="New expiry when extending (local time)" type="datetime-local" required={false} />
         <Input name="quantity" label="New total when increasing capacity" type="number" min={item.quantity + 1} max="1000000" required={false} />
       </Submit><Confirm submit={() => write(api, path, { action: "CANCEL" }, "PATCH")} onChange={reload} message="Cancel this campaign permanently?">Cancel campaign</Confirm></details>}
-      {item.distributionMode === "VOUCHER" && ["ACTIVE", "SCHEDULED"].includes(item.state) && <details><summary>Issue vouchers</summary><Submit title="Issue vouchers" submit={form => write(api, path + "/vouchers", {
+      {canManage && item.distributionMode === "VOUCHER" && ["ACTIVE", "SCHEDULED"].includes(item.state) && <details><summary>Issue vouchers</summary><Submit title="Issue vouchers" submit={form => write(api, path + "/vouchers", {
         count: number(form, "count"), usageLimit: number(form, "usageLimit"),
       })} result={data => records(data)?.map(voucher => <CopyLink key={voucher.voucherId} value={voucher.distributionPath} label={"Voucher " + voucher.voucherId} />)}>
         <Input name="count" label="Number of vouchers" type="number" min="1" max="100" />
@@ -430,23 +439,27 @@ function Campaigns({ api }) {
       </Submit></details>}
     </article>;
   }}>
-    {reload => <details><summary>Prepare a promotional campaign</summary><Submit title="Create campaign" onChange={reload} submit={form => {
-      const eligibleProducts = text(form, "eligibleProducts").split(/\r?\n/).filter(Boolean).map(line => {
-        const [productType, productCode, ...sizes] = line.split(",").map(value => value.trim());
-        const accountSizes = sizes.map(Number);
-        if (productType !== "CHALLENGE" || !productCode || !accountSizes.length || accountSizes.some(size => !Number.isSafeInteger(size) || size <= 0)) {
-          throw new Error("Enter CHALLENGE, the published Challenge code, and eligible account sizes on each line.");
-        }
-        return { productType, productCode, accountSizes };
-      });
-      return write(api, "/campaigns", { discountBps: number(form, "discountBps"), eligibleProducts, audience: form.get("audience"),
+    {reload => canCreate && <details><summary>New Challenge campaign</summary><Submit title="Create campaign" onChange={reload} submit={form => {
+      const eligibleProducts = [];
+      for (const productCode of ["1step", "2step"]) {
+        const sizes = text(form, productCode);
+        if (!sizes) continue;
+        const accountSizes = sizes.split(/[\s,]+/).map(Number);
+        if (accountSizes.some(size => !Number.isSafeInteger(size) || size <= 0)) throw new Error("Enter eligible account sizes in USD as whole numbers, separated by commas.");
+        eligibleProducts.push({ productType: "CHALLENGE", productCode, accountSizes });
+      }
+      if (!eligibleProducts.length) throw new Error("Enter sizes for at least one Challenge product.");
+      const discountBps = Number(minorUnits(text(form, "discountPercent")));
+      if (discountBps < 1 || discountBps > 9999) throw new Error("Enter a discount from 0.01% to 99.99%.");
+      return write(api, "/campaigns", { discountBps, eligibleProducts, audience: form.get("audience"),
         exclusiveAttribution: form.get("exclusiveAttribution") === "on",
         quantity: number(form, "quantity"), perCustomerLimit: number(form, "perCustomerLimit"),
         startsAt: iso(form, "startsAt"), endsAt: iso(form, "endsAt"), distributionMode: form.get("distributionMode"),
       });
     }}>
-      <Field label="Eligible Challenges (one per line, e.g. CHALLENGE, 2step, 5000)"><textarea name="eligibleProducts" required rows={3} /></Field>
-      <Input name="discountBps" label="Approved discount (basis points)" type="number" min="1" max="9999" />
+      <Input name="1step" label="1-Step account sizes in USD" placeholder="5000, 10000" required={false} />
+      <Input name="2step" label="2-Step account sizes in USD" placeholder="5000, 10000" required={false} />
+      <Input name="discountPercent" label="Approved discount (%)" type="number" min="0.01" max="99.99" step="0.01" />
       <Select name="audience" label="Audience" items={["VERIFIED_CUSTOMERS", "NEW_CUSTOMERS", "INSTITUTION_STUDENTS"]} />
       <Input name="quantity" label="Redemption capacity" type="number" min="1" max="1000000" />
       <Input name="perCustomerLimit" label="Per-customer limit" type="number" min="1" />
@@ -455,7 +468,7 @@ function Campaigns({ api }) {
       <Select name="distributionMode" label="Distribution" items={["SHARED_LINK", "VOUCHER"]} />
       <label className="px-check"><input name="exclusiveAttribution" type="checkbox" />Give this eligible offer commission priority for its order</label>
     </Submit></details>}
-  </AdminList>;
+  </AdminList></>;
 }
 
 function SettlementQueue({ api, flags }) {
@@ -628,7 +641,7 @@ function Institution({ partnerId, initialSection, invitationNotice, buildApi, fl
   ];
   const modules = [
     ["overview", "Overview", InstitutionOverview], ...overviewSections,
-    ["students", "Students", flags?.students && Students], ["marketing", "Marketing", flags?.promotions && Campaigns],
+    ["students", "Students", flags?.students && Students], ["marketing", "Marketing", Campaigns],
     ...financeSections, ["analytics", "Analytics", (extras?.readAnalytics || extras?.readFunnel) && Analytics],
   ];
   const [panel, panelTitle, Panel] = modules.find(([id]) => id === section) ?? modules[0];
@@ -670,7 +683,7 @@ function Institution({ partnerId, initialSection, invitationNotice, buildApi, fl
         {Panel ? <Panel key={panel === "invitations" ? invitationRevision : panel}
           {...{ api, buildApi, flags, partnerId, extras, partner, onSection: setSection }} />
           : <p className="partner-inline-note">{
-            { students: "Student allocation operations are paused.", marketing: "Promotions are paused. New campaigns and voucher issuance are unavailable.",
+            { students: "Student allocation operations are paused.",
               analytics: "Institutional analytics are unavailable." }[panel]
           }</p>}
       </section>

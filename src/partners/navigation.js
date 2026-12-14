@@ -6,6 +6,13 @@ const referralKey = "acg:partners-referral-v2";
 const offerKey = "acg:partners-selected-offer";
 const claimPaths = new Set(["/partners/invitations", "/partners/claims"]);
 const isoId = /^[a-f0-9-]{36}$/i;
+const referralSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const signedVoucherPattern = /^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}$/;
+const referralProducts = new Set(["instant", "1-step", "2-step"]);
+
+function validReferralSlug(slug) {
+  return typeof slug === "string" && slug.length <= 60 && referralSlugPattern.test(slug);
+}
 
 export function partnerPath(pathname) {
   const clean = pathname.replace(/\/+$/, "") || "/";
@@ -14,9 +21,45 @@ export function partnerPath(pathname) {
   if (claimPaths.has(clean)) return { screen: clean.endsWith("/claims") ? "claim" : "invite" };
   const id = /^\/partners\/portal\/([^/]+)$/.exec(clean)?.[1];
   if (id && isoId.test(id)) return { screen: "portal", id };
-  const slug = /^\/r\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(clean)?.[1];
-  if (slug && slug.length <= 60) return { screen: "referral", slug };
+  const referral = /^\/r\/([^/]+)(?:\/([^/]+))?$/.exec(clean);
+  if (referral && validReferralSlug(referral[1]) && (!referral[2] || referralProducts.has(referral[2]))) {
+    return { screen: "referral", slug: referral[1], product: referral[2] };
+  }
   return null;
+}
+
+export function referralDestination(route, release, { search, hash }) {
+  const fragment = new URLSearchParams(hash.slice(1));
+  const query = fragment.has("campaignId") ? fragment : new URLSearchParams(search);
+  const campaignId = query.get("campaignId");
+  const voucherCode = query.get("voucherCode");
+  const canTrack = release.publicPage === true && release.commerce === true;
+  const offer = canTrack && release.promotions === true && route.product !== "instant"
+    && isoId.test(campaignId || "") && (!voucherCode || signedVoucherPattern.test(voucherCode))
+    ? { campaignId, ...(voucherCode && { voucherCode }) }
+    : null;
+  const product = route.product || (offer ? "2-step" : null);
+  const params = new URLSearchParams();
+  if (product === "1-step" || product === "2-step") params.set("account", product);
+  if (canTrack) params.set("partnerRef", route.slug);
+  const queryString = params.toString();
+  return { href: "/" + (queryString ? "?" + queryString : "") + (product === "instant" ? "#instant-accounts" : "#challenges"), offer };
+}
+
+export function storefrontReferral(search) {
+  const params = new URLSearchParams(search);
+  const slug = params.get("partnerRef");
+  const account = params.get("account");
+  return {
+    slug: validReferralSlug(slug) ? slug : null,
+    challenge: account === "1-step" ? "1step" : account === "2-step" ? "2step" : null,
+  };
+}
+
+export function clearStorefrontReferral() {
+  const url = new URL(location.href);
+  url.searchParams.delete("partnerRef");
+  history.replaceState(history.state, "", url.pathname + url.search + url.hash);
 }
 
 function readSlot(key) {

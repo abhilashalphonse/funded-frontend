@@ -740,12 +740,14 @@ function SummaryLine({ label, value }) {
 
 export default function BuildChallenge({
   onSelectPlan, onBack, actionLabel = "Start Your Challenge", actionLoading = false, notice = "", instant, followInstantLinks = false, partnerReferral,
+  initialStep, referralPreference,
 }) {
-  const [step, setStep] = useState(STEP_TYPES.TWO_STEP);
+  const startingStep = initialStep === STEP_TYPES.ONE_STEP ? STEP_TYPES.ONE_STEP : STEP_TYPES.TWO_STEP;
+  const [step, setStep] = useState(startingStep);
   const [accountSize, setAccountSize] = useState(RECOMMENDED_ACCOUNT_SIZE);
-  const [rules, setRules] = useState(DEFAULT_RULES[STEP_TYPES.TWO_STEP]);
+  const [rules, setRules] = useState(DEFAULT_RULES[startingStep]);
   const [advanced, setAdvanced] = useState(DEFAULT_COMMERCIAL_CONFIG);
-  const [activePresetId, setActivePresetId] = useState('balanced');
+  const [activePresetId, setActivePresetId] = useState(startingStep === STEP_TYPES.ONE_STEP ? 'fast-track' : 'balanced');
   const instantAvailable = Boolean(instant);
   const hasInstantResume = Boolean(instant?.resumeAllocation);
   const [accountPanel, setAccountPanel] = useState(() => (
@@ -989,7 +991,11 @@ export default function BuildChallenge({
             onSelectInstant={() => setAccountPanel('instant')}
           />
         </div>
+        {referralPreference}
         <div hidden={instantSelected}>
+          {partnerReferral?.campaignId && <p className="mb-5 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-zinc-300">
+            Institutional offer selected. Sign in at checkout to confirm eligibility and see your price.
+          </p>}
           <AccountSizeSelector step={step} value={accountSize} onChange={handleAccountSizeChange} />
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
             <div>

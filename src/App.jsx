@@ -11,7 +11,8 @@ import AdminDashboard from "./components/admin/AdminDashboard.jsx";
 import LegalPage, { getLegalPage } from "./components/ui/LegalPage.jsx";
 import RulesPage from "./components/ui/RulesPage.jsx";
 import PartnerRoutes, { partnerProof, usePartnerAdminExtras, usePartnerRelease, usePersonalPartnerLink } from "./partners/PartnerRoutes.jsx";
-import { clearPartnerReturn, clearReferral, partnerPath, partnerReturn, persistedReferral, savedReferral } from "./partners/navigation.js";
+import { clearPartnerReturn, clearReferral, clearStorefrontReferral, partnerPath, partnerReturn, savedReferral, storefrontReferral } from "./partners/navigation.js";
+import { ReferralPreference } from "./partners/experience/Promotion.jsx";
 import { partnerRequest } from "./partners/api.js";
 import { captureAttribution, getAnalyticsSessionId, getAttribution, trackEvent } from "./utils/analytics.js";
 
@@ -141,7 +142,9 @@ function App() {
   });
   const { user, loading: authLoading, recoveryMode, getAccessToken } = useAuth();
   const release = usePartnerRelease();
+  const [referralArrival, setReferralArrival] = useState(() => storefrontReferral(window.location.search));
   const activePartnerReferral = release?.commerce === true ? savedReferral() : null;
+  const registrationReferral = activePartnerReferral?.attributionRef;
   const adminExtras = usePartnerAdminExtras(getAccessToken);
   const partnerWorkspaceHref = usePersonalPartnerLink(release?.portal && screen === "dashboard", user, getAccessToken);
   const destination = partnerPath(window.location.pathname);
@@ -151,16 +154,15 @@ function App() {
   const authEmailHint = ["dashboard", "payment", "claim-purchase"].includes(postAuthScreen) ? checkoutEmailHint : "";
 
   useEffect(() => {
-    const referralRef = persistedReferral()?.attributionRef;
-    if (!user?.id || !referralRef || release?.commerce !== true) return;
+    if (!user?.id || !user.email_confirmed_at || release?.publicPage !== true || release.commerce !== true) return;
     const controller = new AbortController();
     void partnerRequest("/referral-registration", {
-      method: "POST", body: { referralRef }, getAccessToken, signal: controller.signal,
+      method: "POST", body: registrationReferral ? { referralRef: registrationReferral } : {}, getAccessToken, signal: controller.signal,
     }).catch(() => {
       // The next authenticated visit or checkout can retry against the same reference.
     });
     return () => controller.abort();
-  }, [getAccessToken, release?.commerce, user?.id]);
+  }, [getAccessToken, registrationReferral, release?.commerce, release?.publicPage, user?.id, user?.email_confirmed_at]);
 
   useEffect(() => {
     if (!destination) captureAttribution();
@@ -438,6 +440,7 @@ function App() {
     return (
       <BuildChallenge
         partnerReferral={builderMode === "paid" ? activePartnerReferral : undefined}
+        initialStep={builderMode === "paid" ? referralArrival.challenge : undefined}
         onSelectPlan={builderMode === "trial" ? handleStartTrial : handleSelectPlan}
         onBack={() => setScreen(user ? "dashboard" : "homepage")}
         instant={builderMode === "paid" ? instant : undefined}
@@ -532,6 +535,13 @@ function App() {
     <Homepage
       partnersEnabled={Boolean(release?.publicPage)}
       partnerReferral={activePartnerReferral}
+      initialChallenge={referralArrival.challenge}
+      referralPreference={release?.publicPage && release.commerce && referralArrival.slug
+        ? <ReferralPreference slug={referralArrival.slug} retained={Boolean(registrationReferral)} onComplete={() => {
+          clearStorefrontReferral();
+          setReferralArrival(current => ({ ...current, slug: null }));
+        }} />
+        : null}
       onSignIn={() => setScreen("auth")}
       instant={instant}
       onDashboard={openDashboard}

@@ -10,10 +10,12 @@ import BuildChallenge from './BuildChallenge';
 import FreeTrialSection from './FreeTrialSection';
 import { captureAttribution, trackEvent } from '../../utils/analytics.js';
 
-function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTrial, instant, partnersEnabled = false, partnerReferral }) {
+function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTrial, instant, partnersEnabled = false,
+  partnerReferral, initialChallenge, referralPreference }) {
   useEffect(() => {
     captureAttribution();
     void trackEvent("landing_view");
+    if (window.location.hash === "#challenges") document.getElementById("challenges")?.scrollIntoView();
   }, []);
 
   const startChallenge = (source) => {
@@ -46,7 +48,8 @@ function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTri
       <Hero onGetStarted={() => startChallenge("hero")} onFreeTrial={() => startTrial("hero_badge")} onSeeHowItWorks={scrollToHowItWorks} />
       <TrustSection />
       <div id="challenges">
-        <BuildChallenge onSelectPlan={onSelectPlan} instant={instant} followInstantLinks partnerReferral={partnerReferral} />
+        <BuildChallenge onSelectPlan={onSelectPlan} instant={instant} followInstantLinks partnerReferral={partnerReferral}
+          initialStep={initialChallenge} referralPreference={referralPreference} />
       </div>
       <HowItWorksSection onGetFunded={() => startChallenge("how_it_works")} onLearnMore={scrollToChallenges} />
       <FreeTrialSection

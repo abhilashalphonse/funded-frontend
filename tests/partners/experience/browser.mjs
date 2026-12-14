@@ -15,6 +15,7 @@ process.env.VITE_SUPABASE_URL = base;
 process.env.VITE_SUPABASE_ANON_KEY = "local-contract-fixture-key";
 process.env.VITE_API_URL = base;
 process.env.VITE_INSTANT_STAGING_CHECKOUT = "true";
+process.env.VITE_INSTANT_ACCOUNTS_PREVIEW = "true";
 const outputs = process.env.PARTNERS_EVIDENCE_DIR;
 const publicOnly = process.env.PARTNERS_BROWSER_SCOPE === "public";
 if (outputs) await mkdir(outputs, { recursive: true });
@@ -45,7 +46,8 @@ const future = "2099-12-01T10:00:00.000Z";
 const portalExpiry = "2027-03-31T10:00:00.000Z";
 const brand = { displayName: "Example Trading Academy", partnerId };
 const verifiedFactor = { id: "fixture-factor", factor_type: "totp", status: "verified" };
-const user = { id: ownerId, email: "tester@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, factors: [verifiedFactor] };
+const user = { id: ownerId, email: "tester@example.test", email_confirmed_at: "2026-01-01T10:00:00.000Z",
+  aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, factors: [verifiedFactor] };
 
 function session(aal) {
   const expiry = Math.floor(Date.now() / 1000) + 3600;
@@ -384,8 +386,10 @@ try {
       });
 
       await useCase(browser, { mobile }, async ({ page, tracked }) => {
-        await page.goto(base + "/r/redesign-fixture");
-        await page.getByRole("heading", { name: "Partner referrals are paused" }).waitFor();
+        await page.goto(base + "/r/redesign-fixture/instant", { waitUntil: "commit" });
+        await page.getByRole("button", { name: /^Instant(?: |$)/, pressed: true }).waitFor();
+        assert.equal(page.url(), base + "/#instant-accounts");
+        assert.equal(await page.getByRole("region", { name: "Referral preference" }).count(), 0);
         assert.equal(tracked.some(call => call.path.includes("/api/partners/referrals/")), false);
       });
       if (publicOnly) {
@@ -393,17 +397,43 @@ try {
         continue;
       }
 
+      await useCase(browser, { mobile, aal: "aal2", portalMode: "campaigns-open" }, async ({ page }) => {
+        await page.goto(base + "/admin?page=partners");
+        await page.getByRole(mobile ? "button" : "row", { name: "Open Meridian Trading Institute details" }).filter({ visible: true }).click();
+        await page.getByRole("navigation", { name: "Institutional administration" }).getByRole("button", { name: "Marketing" }).click();
+        await page.getByText("New Challenge campaign", { exact: true }).click();
+        const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Create campaign", exact: true }) });
+        await form.getByLabel("1-Step account sizes in USD").fill("5000, 10000");
+        await form.getByLabel("Approved discount (%)").fill("12.5");
+        await form.getByLabel("Audience").selectOption("VERIFIED_CUSTOMERS");
+        await form.getByLabel("Redemption capacity").fill("50");
+        await form.getByLabel("Per-customer limit").fill("1");
+        await form.getByLabel("Starts (local time)").fill("2099-12-01T10:00");
+        await form.getByLabel("Ends (local time)").fill("2099-12-02T10:00");
+        await form.getByLabel("Distribution").selectOption("VOUCHER");
+        const campaign = page.waitForRequest(item => item.url().endsWith("/campaigns") && item.method() === "POST");
+        await form.getByRole("button", { name: "Create campaign" }).click();
+        const payload = (await campaign).postDataJSON();
+        assert.deepEqual(payload.eligibleProducts, [{ productType: "CHALLENGE", productCode: "1step", accountSizes: [5000, 10000] }]);
+        assert.equal(payload.discountBps, 1250);
+        assert.equal(payload.distributionMode, "VOUCHER");
+      });
+
       if (!mobile) {
         const profile = await mkdtemp(join(tmpdir(), "acg-referral-browser-"));
         try {
           await useCase(browserType, { persistent: profile, portalMode: "referral-on" }, async ({ page, tracked }) => {
-            await page.goto(base + "/r/redesign-fixture");
-            await page.getByRole("button", { name: "Continue without saving referral" }).click();
-            await page.waitForURL(base + "/");
+            await page.goto(base + "/r/redesign-fixture/1-step", { waitUntil: "commit" });
+            await page.getByRole("button", { name: /^1-Step(?: |$)/, pressed: true }).waitFor();
+            assert.equal(page.url(), base + "/?account=1-step&partnerRef=redesign-fixture#challenges");
+            await page.getByRole("button", { name: "Continue without saving" }).click();
+            await page.waitForURL(base + "/?account=1-step#challenges");
             assert.equal(tracked.filter(call => call.method === "POST" && call.path.startsWith("/api/partners/referrals/")).length, 0);
-            await page.goto(base + "/r/redesign-fixture");
-            await page.getByRole("button", { name: "Allow referral storage and continue" }).click();
-            await page.waitForURL(base + "/");
+            await page.goto(base + "/r/redesign-fixture/2-step", { waitUntil: "commit" });
+            await page.getByRole("button", { name: /^2-Step(?: |$)/, pressed: true }).waitFor();
+            assert.equal(page.url(), base + "/?account=2-step&partnerRef=redesign-fixture#challenges");
+            await page.getByRole("button", { name: "Save referral" }).click();
+            await page.waitForURL(base + "/?account=2-step#challenges");
             const consent = tracked.find(call => call.method === "POST" && call.path.startsWith("/api/partners/referrals/"));
             assert.equal(consent.body.consent, true);
             assert.match(consent.body.browserId, /^[a-f0-9-]{36}$/);
@@ -440,6 +470,10 @@ try {
         assert.equal((await download).suggestedFilename(), "student-claim-links.csv");
         await screenshot(page, "claim-workspace-" + engine + ".png");
         await page.getByRole("link", { name: "Promote", exact: true }).click();
+        assert.equal(await page.getByLabel("All accounts referral link").inputValue(), base + "/r/example-trading-academy");
+        assert.equal(await page.getByLabel("Instant Account referral link").inputValue(), base + "/r/example-trading-academy/instant");
+        assert.equal(await page.getByLabel("1-Step Challenge referral link").inputValue(), base + "/r/example-trading-academy/1-step");
+        assert.equal(await page.getByLabel("2-Step Challenge referral link").inputValue(), base + "/r/example-trading-academy/2-step");
         await page.getByText("20%", { exact: true }).waitFor();
         await screenshot(page, "portal-promote-enabled-" + engine + ".png");
         await page.getByRole("link", { name: "Earn", exact: true }).click();

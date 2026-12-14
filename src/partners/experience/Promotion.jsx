@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from "react";
-import { Brand, DataState, Facts, Feedback, Journey } from "./components.jsx";
+import { Brand, Facts, Feedback, Journey } from "./components.jsx";
 import { useResource } from "./hooks.js";
-import { dateTime, label, moneyMinor, pathPart } from "./model.js";
+import { dateTime, moneyMinor, pathPart } from "./model.js";
 import { partnerRequest } from "./transport.js";
-import { forgetReferral, persistedReferral, saveReferralAttribution } from "../navigation.js";
+import { forgetReferral, saveReferralAttribution } from "../navigation.js";
 
 import { promotionMayFallBack, validPromotion } from "./promotionQuote.js";
 
@@ -63,59 +63,44 @@ export function PromotionBoundary({ referral, product, user, getAccessToken, onS
   return children({ promotion: resource.data, referralRef: referral.attributionRef, onPromotionFailure: setSubmittedError });
 }
 
-export function PartnerReferralPage({ slug, onContinue, campaignId, voucherCode }) {
-  const read = useCallback(signal => partnerRequest("/referrals/" + pathPart(slug), { signal }), [slug]);
-  const resource = useResource(slug, read);
-  const [retained] = useState(persistedReferral);
+export function ReferralPreference({ slug, onComplete, retained }) {
   const browser = useRef(null);
   const [saving, setSaving] = useState(false);
   const [captureError, setCaptureError] = useState(null);
-  async function continueWithReferral(offer) {
+  async function keepReferral() {
+    if (retained) return onComplete();
     setSaving(true);
     setCaptureError(null);
     try {
-      if (!retained) {
-        browser.current ??= crypto.randomUUID();
-        const browserId = browser.current;
-        const result = await partnerRequest("/referrals/" + pathPart(slug), {
-          method: "POST", body: { browserId, consent: true },
-        });
-        if (!saveReferralAttribution(result)) {
-          throw new Error("This browser could not save the referral. You can continue without saving it.");
-        }
+      browser.current ??= crypto.randomUUID();
+      const result = await partnerRequest("/referrals/" + pathPart(slug), {
+        method: "POST", body: { browserId: browser.current, consent: true },
+      });
+      if (!saveReferralAttribution(result)) {
+        throw new Error("This browser could not save the referral.");
       }
-      onContinue(offer);
+      onComplete();
     } catch (error) {
-      setCaptureError(error);
+      setCaptureError(error?.status === 404 ? "This referral link is unavailable." : "The referral could not be saved. You can still browse and purchase accounts.");
       setSaving(false);
     }
   }
-  return <Journey title="See your ACG Funded offer" brand={resource.data?.partner}>
-    <DataState resource={resource}>{data => {
-      const offer = campaignId ? data.campaigns?.find(campaign => campaign.campaignId === campaignId) : null;
-      const unavailable = campaignId && !voucherCode && (!offer || offer.state && offer.state !== "ACTIVE")
-        ? { code: "PARTNER_CAMPAIGN_UNAVAILABLE", message: "This offer is no longer available. You can review standard pricing for an eligible account." }
-        : null;
-      const referral = campaignId ? { campaignId, voucherCode, unavailable } : null;
-      return <>
-        {unavailable && <Feedback error={unavailable} />}
-        {offer && !unavailable && <Facts facts={[["Approved discount", Number.isInteger(offer.discountBps) ? offer.discountBps / 100 + "%" : null],
-          ["Audience", offer.audience && label(offer.audience)], ["Offer ends", offer.endsAt && dateTime(offer.endsAt)]]} />}
-        {onContinue && <section aria-label="Referral preference">
-          <p>{retained ? "Your browser has a saved referral." : "Allow ACG Funded to remember this referral on this browser for up to 30 days. If you become a verified customer, the eligible referral is linked to your account."}</p>
-          {captureError && <Feedback error={captureError} />}
-          <div className="px-actions">
-            <button className="px-button" type="button" disabled={saving} onClick={() => void continueWithReferral(referral)}>
-              {saving ? "Saving…" : retained ? "Explore eligible accounts" : "Allow referral storage and continue"}
-            </button>
-            <button className="px-button px-secondary" type="button" disabled={saving} onClick={() => { forgetReferral(); onContinue(referral); }}>
-              {retained ? "Clear saved referral and continue" : "Continue without saving referral"}
-            </button>
-          </div>
-        </section>}
-        <p><a className="px-inline" href="/partners">About ACG Partners</a></p>
-      </>;
-    }}</DataState>
-    {resource.error && <a className="px-button px-secondary" href="/">Explore ACG Funded</a>}
-  </Journey>;
+  return <section aria-label="Referral preference" className="my-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-4 sm:px-5">
+    <div className="max-w-xl">
+      <h2 className="text-sm font-semibold">Partner referral</h2>
+      <p className="mt-1 text-sm leading-5 text-zinc-400">{retained
+        ? "This browser has a saved referral. Clearing it does not change any referral already linked to a verified account."
+        : "Save this referral on this browser for up to 30 days. If you verify a new account during that time, an eligible referral is linked to it."}</p>
+      {captureError && <p className="mt-2 text-sm text-rose-300" role="alert">{captureError}</p>}
+    </div>
+    <div className="px-actions">
+      <button className="px-button" type="button" disabled={saving} onClick={() => void keepReferral()}>
+        {saving ? "Saving…" : retained ? "Keep saved referral" : "Save referral"}
+      </button>
+      <button className="px-button px-secondary" type="button" disabled={saving} onClick={() => {
+        if (retained) forgetReferral();
+        onComplete();
+      }}>{retained ? "Clear saved referral" : "Continue without saving"}</button>
+    </div>
+  </section>;
 }

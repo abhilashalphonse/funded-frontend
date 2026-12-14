@@ -6,6 +6,29 @@ import test from "node:test";
 import { applicationPayload, estimateCommission, fragmentToken, isProvisioned, minorUnits, moneyMinor, parseRoster, programmes, safeLink } from "../../../src/partners/experience/model.js";
 import { promotionMayFallBack, validPromotion } from "../../../src/partners/experience/promotionQuote.js";
 import { partnerRequest } from "../../../src/partners/experience/transport.js";
+import { partnerPath, referralDestination, storefrontReferral } from "../../../src/partners/navigation.js";
+
+test("referral redirects select the product and keep voucher credentials out of the landing URL", () => {
+  const release = { publicPage: true, promotions: true, commerce: true };
+  const campaignId = "6a0a0000-0000-4000-8000-000000000001";
+  const voucherCode = campaignId + "." + "s".repeat(43);
+  const full = { search: "", hash: "#campaignId=" + campaignId + "&voucherCode=" + voucherCode };
+  const route = partnerPath("/r/example-academy/1-step");
+  assert.deepEqual(referralDestination(route, release, full), {
+    href: "/?account=1-step&partnerRef=example-academy#challenges", offer: { campaignId, voucherCode },
+  });
+  assert.deepEqual(referralDestination(partnerPath("/r/example-academy"), release, { search: "?campaignId=" + campaignId, hash: "" }), {
+    href: "/?account=2-step&partnerRef=example-academy#challenges", offer: { campaignId },
+  });
+  assert.deepEqual(referralDestination(partnerPath("/r/example-academy/instant"), release, full), {
+    href: "/?partnerRef=example-academy#instant-accounts", offer: null,
+  });
+  assert.deepEqual(referralDestination(route, { ...release, commerce: false }, full), {
+    href: "/?account=1-step#challenges", offer: null,
+  });
+  assert.equal(partnerPath("/r/example-academy/not-a-product"), null);
+  assert.deepEqual(storefrontReferral("?partnerRef=https://other.invalid&account=1-step"), { slug: null, challenge: "1step" });
+});
 
 test("application uses the exact category-specific payload", () => {
   for (const programme of programmes) {

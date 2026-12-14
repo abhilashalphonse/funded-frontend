@@ -62,7 +62,7 @@ function PortalOverview({ read, permissions, revision, promotionsEnabled }) {
 
 const workspaceIntros = {
   claim: ["Student claims", "Manage allocations and follow each student’s progress."],
-  promote: ["Promotions", "Check referral availability and approved marketing assets."],
+  promote: ["Promote your institution", "Share referral links, approved campaigns and marketing assets."],
   earn: ["Earnings", "Review referral activity, commission history and settlements."],
 };
 
