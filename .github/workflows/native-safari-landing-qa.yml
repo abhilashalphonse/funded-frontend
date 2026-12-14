@@ -1,0 +1,52 @@
+name: Landing native Safari acceptance
+on:
+  push:
+    branches: [qa/landing-safari-b7c63ee]
+permissions:
+  contents: read
+jobs:
+  safari:
+    name: Safari ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [macOS, iOS]
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build exact approved source with isolated API endpoints
+        shell: bash
+        env:
+          VITE_API_URL: http://127.0.0.1:4173
+          VITE_SUPABASE_URL: http://127.0.0.1:4173
+          VITE_SUPABASE_ANON_KEY: public-safari-qa-fixture
+          VITE_INSTANT_LIVE_ENABLED: "true"
+          VITE_MANUAL_PAYOUT_DETAILS_ENABLED: "true"
+        run: |
+          mkdir -p "$RUNNER_TEMP/landing-qa" "$RUNNER_TEMP/landing-safari-evidence"
+          cp .github/landing-safari-qa.* "$RUNNER_TEMP/landing-qa/"
+          git archive b7c63ee65f7d5ffbdbfa171a816965794be51abd | tar -xf - -C "$RUNNER_TEMP/landing-qa"
+          cd "$RUNNER_TEMP/landing-qa"
+          npm ci
+          npm run build
+      - name: Exercise the native browser
+        shell: bash
+        env:
+          SAFARI_PLATFORM: ${{ matrix.platform }}
+        run: |
+          cd "$RUNNER_TEMP/landing-qa"
+          node landing-safari-qa.mjs "$RUNNER_TEMP/landing-safari-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: landing-native-safari-${{ matrix.platform }}
+          path: ${{ runner.temp }}/landing-safari-evidence
+          if-no-files-found: warn
+          retention-days: 7
