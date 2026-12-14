@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowLeftRight, ArrowUpRight, GraduationCap, Megaphone, Wallet } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
 import Auth from "../../components/ui/Auth.jsx";
 import { fetchPartnerIdentity } from "../api.js";
-import { ActionFeedback, Brand, DataState, Facts, Feedback, Journey, PartnerHeader } from "./components.jsx";
+import { ActionFeedback, Brand, DataState, Feedback, Journey, PartnerHeader } from "./components.jsx";
 import { useAction, useResource } from "./hooks.js";
 import { AgreementDocument } from "./Journeys.jsx";
 import PartnerMfa from "./Mfa.jsx";
 import { canReadAgreement, financialAmount, label, pathPart, portalPath, workspaceHref } from "./model.js";
 import { ClaimSection, EarnSection, PromoteSection } from "./PortalSections.jsx";
 import { partnerRequest } from "./transport.js";
+import "./institutional-portal.css";
 
 const tabs = [
-  ["claim", "Claim", "CLAIM_READ"],
-  ["promote", "Promote", "CAMPAIGN_READ"],
-  ["earn", "Earn", "FINANCE_READ"],
+  ["claim", "Claim", "CLAIM_READ", GraduationCap],
+  ["promote", "Promote", "CAMPAIGN_READ", Megaphone],
+  ["earn", "Earn", "FINANCE_READ", Wallet],
 ];
 
 function AgreementGate({ member, api, children }) {
@@ -40,46 +42,75 @@ function AgreementGate({ member, api, children }) {
   </section>;
 }
 
-function PortalOverview({ read, permissions }) {
-  const resource = useResource(read ? "overview" : null, read);
+function PortalOverview({ read, permissions, revision, promotionsEnabled }) {
+  const resource = useResource(read ? "overview:" + revision : null, read);
   if (!read) return null;
-  return <section className="px-panel" aria-label="Workspace overview">
-    <DataState resource={resource} loading="Loading workspace overview…">{metrics => <Facts facts={[
-      ["Available student benefits", permissions.has("CLAIM_READ") ? metrics?.availableStudentBenefits : null],
-      ["Active promotions", permissions.has("CAMPAIGN_READ") ? metrics?.activePromotions : null],
-      ["Referred revenue", permissions.has("FINANCE_READ") && metrics?.referredRevenue ? financialAmount(metrics.referredRevenue) : null],
-      ["Earned commission", permissions.has("FINANCE_READ") && metrics?.earnedCommission ? financialAmount(metrics.earnedCommission) : null],
-    ]} />}</DataState>
+  return <section aria-label="Workspace overview">
+    <DataState resource={resource} loading="Loading workspace overview…">{metrics => {
+      const tiles = [
+        ["Available student benefits", permissions.has("CLAIM_READ") ? metrics?.availableStudentBenefits : null],
+        [promotionsEnabled ? "Active campaigns" : "Campaigns marked active", permissions.has("CAMPAIGN_READ") ? metrics?.activePromotions : null],
+        ["Referred revenue", permissions.has("FINANCE_READ") && metrics?.referredRevenue ? financialAmount(metrics.referredRevenue) : null],
+        ["Earned commission", permissions.has("FINANCE_READ") && metrics?.earnedCommission ? financialAmount(metrics.earnedCommission) : null],
+      ].filter(([, value]) => value != null);
+      return tiles.length > 0 && <dl className="ip-metrics">
+        {tiles.map(([title, value]) => <div key={title}><dt>{title}</dt><dd>{typeof value === "number" ? value.toLocaleString() : value}</dd></div>)}
+      </dl>;
+    }}</DataState>
   </section>;
 }
 
+const workspaceIntros = {
+  claim: ["Student claims", "Distribute student benefits and track invitations through activation."],
+  promote: ["Promotions", "Find institution-approved links, campaigns and marketing assets."],
+  earn: ["Earnings", "Review referral activity, commission history and settlements."],
+};
+
 function Institution({ member, getAccessToken, tab, operations, proof, replaceTab, release }) {
+  const [overviewRevision, setOverviewRevision] = useState(0);
   const permissions = new Set(member.permissions ?? []);
   const permitted = tabs.filter(([, , permission]) => permissions.has(permission) || (permission === "CLAIM_READ" && permissions.has("STUDENT_INVITATION_MANAGE")));
   const active = permitted.some(([id]) => id === tab) ? tab : permitted[0]?.[0];
   const api = useCallback((path, options) => partnerRequest(portalPath(member.partnerId) + path, { ...options, getAccessToken }), [getAccessToken, member.partnerId]);
   const hasProof = permissions.has("PROOF_READ");
   const scopedOperations = useMemo(() => operations?.(member.partnerId), [operations, member.partnerId]);
-  const content = <>
-    <PortalOverview read={scopedOperations?.readOverview} permissions={permissions} />
-    <nav className="px-tabs" aria-label="Partner workspace">
-      {permitted.map(([id, name]) => <a key={id} href={workspaceHref(member.partnerId, id)} aria-current={id === active ? "page" : undefined} onClick={replaceTab ? event => {
-        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        replaceTab(id);
-      } : undefined}>{name}</a>)}
-    </nav>
-    {active === "claim" && <ClaimSection api={api} canManage={permissions.has("CLAIM_MANAGE") || permissions.has("STUDENT_INVITATION_MANAGE")} />}
-    {active === "promote" && <PromoteSection api={api} canManage={permissions.has("CAMPAIGN_MANAGE")} operations={scopedOperations} Proof={hasProof && !permissions.has("FINANCE_READ") ? proof?.ApprovedMarketingAssets : undefined} partnerId={member.partnerId} slug={member.slug} referralEnabled={release?.commerce === true} promotionsEnabled={release?.promotions === true} />}
-    {active === "earn" && <EarnSection api={api} canWithdraw={permissions.has("WITHDRAWAL_REQUEST")} canReadMetrics={permissions.has("ANALYTICS_READ")} readWithdrawal={scopedOperations?.readWithdrawal} saveSettlementDestination={scopedOperations?.saveSettlementDestination} Analytics={permissions.has("ANALYTICS_READ") ? proof?.InstitutionalAchievements : undefined} Assets={hasProof ? proof?.ApprovedMarketingAssets : undefined} partnerId={member.partnerId} commissionEnabled={release?.commerce === true} settlementsEnabled={release?.settlements === true} />}
-    {!active && <Feedback>No workspace sections are assigned to your membership.</Feedback>}
-  </>;
-  return <>
-    <Brand identity={member} />
-    <h1>Partner Portal</h1>
-    <p>{label(member.role)}</p>
-    {member.agreementId && permissions.has("AGREEMENT_ACCEPT") ? <AgreementGate key={member.agreementId} member={member} api={api}>{content}</AgreementGate> : content}
-  </>;
+  const refreshOverview = () => setOverviewRevision(value => value + 1);
+  const content = <div className="ip-layout">
+    <aside className="ip-sidebar">
+      <div className="ip-identity">
+        <h1>Partner Portal</h1>
+        <Brand identity={member} />
+        <p>{label(member.role)}</p>
+      </div>
+      {permitted.length > 0 && <nav className="ip-nav" aria-label="Partner workspace">
+        {permitted.map(([id, name, , Icon]) => <a key={id} href={workspaceHref(member.partnerId, id)} aria-current={id === active ? "page" : undefined} onClick={replaceTab ? event => {
+          if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          replaceTab(id);
+        } : undefined}><Icon size={17} aria-hidden="true" />{name}</a>)}
+      </nav>}
+    </aside>
+    <div className="ip-workspace">
+      {active && <header className="ip-workspace-heading">
+        <h2>{workspaceIntros[active][0]}</h2><p>{workspaceIntros[active][1]}</p>
+      </header>}
+      <PortalOverview read={scopedOperations?.readOverview} permissions={permissions} revision={overviewRevision} promotionsEnabled={release?.promotions === true} />
+      {active === "claim" && <ClaimSection api={api} canManage={permissions.has("CLAIM_MANAGE") || permissions.has("STUDENT_INVITATION_MANAGE")}
+        claimsEnabled={release?.students !== false} onChanged={refreshOverview} />}
+      {active === "promote" && <PromoteSection api={api} canManage={permissions.has("CAMPAIGN_MANAGE")} operations={scopedOperations}
+        Proof={hasProof && !permissions.has("FINANCE_READ") ? proof?.ApprovedMarketingAssets : undefined}
+        marketingHref={hasProof && permissions.has("FINANCE_READ") && proof?.ApprovedMarketingAssets ? workspaceHref(member.partnerId, "earn") : undefined}
+        onEarn={replaceTab ? () => replaceTab("earn") : undefined}
+        partnerId={member.partnerId} slug={member.slug} referralEnabled={release?.commerce === true} promotionsEnabled={release?.promotions === true} />}
+      {active === "earn" && <EarnSection api={api} canWithdraw={permissions.has("WITHDRAWAL_REQUEST")} canReadMetrics={permissions.has("ANALYTICS_READ")}
+        readWithdrawal={scopedOperations?.readWithdrawal} saveSettlementDestination={scopedOperations?.saveSettlementDestination}
+        Analytics={permissions.has("ANALYTICS_READ") ? proof?.InstitutionalAchievements : undefined} Assets={hasProof ? proof?.ApprovedMarketingAssets : undefined}
+        partnerId={member.partnerId} commissionEnabled={release?.commerce === true} settlementsEnabled={release?.settlements === true} onChanged={refreshOverview} />}
+      {!active && <Feedback>No workspace sections are assigned to your membership.</Feedback>}
+    </div>
+  </div>;
+  return member.agreementId && permissions.has("AGREEMENT_ACCEPT")
+    ? <AgreementGate key={member.agreementId} member={member} api={api}>{content}</AgreementGate> : content;
 }
 
 function SignedInPortal({ partnerId, tab, user, getAccessToken, signOut, customerHref, operations, proof, replaceTab, release }) {
@@ -97,21 +128,21 @@ function SignedInPortal({ partnerId, tab, user, getAccessToken, signOut, custome
       <button className="px-button px-secondary" type="button" onClick={() => void signOut()}>Use another account</button>
     </div>
   </Journey>;
-  return <div className="px-app">
+  return <div className="px-app institution-portal">
     <PartnerHeader>
-      {customerHref && <a href={customerHref}>Personal dashboard</a>}
-      {partnerId && <a href={workspaceHref()}>Switch workspace</a>}
+      {customerHref && <a href={customerHref}>Personal dashboard <ArrowUpRight size={14} aria-hidden="true" /></a>}
+      {partnerId && <a href={workspaceHref()}><ArrowLeftRight size={15} aria-hidden="true" /> Switch workspace</a>}
       <button type="button" onClick={() => void signOut()}>Sign out</button>
     </PartnerHeader>
-    <main className="px-wrap px-portal">
+    <main className="px-wrap ip-main">
       <DataState resource={identity} loading="Checking your authorised workspaces…">{() => {
         if (member) return <Institution key={member.partnerId} {...{ member, getAccessToken, tab, operations, proof, replaceTab, release }} />;
-        return <><h1>Your workspaces</h1>
+        return <section className="ip-workspace-picker"><h1>Your workspaces</h1>
           {partnerId && <Feedback error={new Error("This workspace is unavailable to your account.")} />}
           {memberships?.length ? <div className="px-stack">
             {memberships.map(item => <div className="px-record" key={item.partnerId}><a className="px-button px-secondary" href={workspaceHref(item.partnerId)}><Brand identity={item} /> · {label(item.role)}</a></div>)}
           </div> : <Feedback>No authorised institutional workspaces are assigned to your account.</Feedback>}
-        </>;
+        </section>;
       }}</DataState>
     </main>
   </div>;

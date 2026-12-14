@@ -1,8 +1,10 @@
 // Isolated development mount for browser acceptance before integration owns the routes.
 import { createRoot } from "react-dom/client";
-import { AuthProvider } from "../../../src/AuthContext.jsx";
+import { useCallback } from "react";
+import { AuthProvider, useAuth } from "../../../src/AuthContext.jsx";
 import AdminDashboard from "../../../src/components/admin/AdminDashboard.jsx";
 import { partnerProof } from "../../../src/partners/PartnerRoutes.jsx";
+import { partnerRequest } from "../../../src/partners/api.js";
 import PaymentPage from "../../../src/components/PaymentPage.jsx";
 import { PartnerInvitationPage, PartnerPortal, PartnersPage, StudentClaimPage } from "../../../src/partners/experience/index.jsx";
 import { DEFAULT_RULES, DEFAULT_COMMERCIAL_CONFIG } from "../../../src/utils/challengeRules.js";
@@ -12,9 +14,24 @@ const url = new URL(location.href);
 const parts = url.pathname.split("/");
 let content = <PartnersPage />;
 
-if (parts[2] === "portal") {
-  content = <PartnerPortal partnerId={parts[3]} tab={url.searchParams.get("tab")} customerHref="/?postPurchase=dashboard" release={{ commerce: true, promotions: true, settlements: false }} />;
+export function PortalFixture() {
+  const { getAccessToken } = useAuth();
+  const mode = sessionStorage.getItem("portal-fixture-mode");
+  const paused = mode === "paused" || mode === "claims-paused";
+  const operations = useCallback(partnerId => {
+    const path = "/portal/institutions/" + encodeURIComponent(partnerId);
+    return {
+      readOverview: signal => partnerRequest(path + "/overview", { getAccessToken, signal }),
+      readWithdrawal: signal => partnerRequest(path + "/settlement-destinations", { getAccessToken, signal }),
+      saveSettlementDestination: body => partnerRequest(path + "/settlement-destinations", { getAccessToken, method: "PUT", body }),
+    };
+  }, [getAccessToken]);
+  return <PartnerPortal partnerId={parts[3]} tab={url.searchParams.get("tab")} customerHref="/?postPurchase=dashboard"
+    operations={operations} proof={partnerProof}
+    release={{ students: mode !== "claims-paused", commerce: !paused, promotions: !paused, settlements: mode === "finance-open" }} />;
 }
+
+if (parts[2] === "portal") content = <PortalFixture />;
 if (parts[2] === "claims") content = <StudentClaimPage />;
 if (parts[2] === "invitations") content = <PartnerInvitationPage />;
 if (url.pathname === "/admin") content = <AdminDashboard partnersEnabled partnerFlags={{ admin: true, activation: true, students: true, promotions: false, commerce: false, settlements: false }} partnerProof={partnerProof} />;

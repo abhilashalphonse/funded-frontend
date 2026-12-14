@@ -40,6 +40,7 @@ const digest = "d".repeat(64);
 const studentToken = "s".repeat(43);
 const partnerToken = "p".repeat(43);
 const future = "2099-12-01T10:00:00.000Z";
+const portalExpiry = "2027-03-31T10:00:00.000Z";
 const brand = { displayName: "Example Trading Academy", partnerId };
 const verifiedFactor = { id: "fixture-factor", factor_type: "totp", status: "verified" };
 const user = { id: ownerId, email: "tester@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {}, factors: [verifiedFactor] };
@@ -51,7 +52,7 @@ function session(aal) {
     refresh_token: "fixture-refresh", expires_at: expiry, expires_in: 3600, token_type: "bearer", user };
 }
 
-async function setup(browser, { mobile = false, aal, locked = false, enroll = false, readOnly = false, programsOff = false, expired = false, allProgrammes = false, viewport } = {}) {
+async function setup(browser, { mobile = false, aal, locked = false, enroll = false, readOnly = false, programsOff = false, expired = false, allProgrammes = false, viewport, portalMode = "" } = {}) {
   const context = await browser.newContext({ viewport: viewport ?? (mobile ? { width: 390, height: 844 } : { width: 1440, height: 1024 }), isMobile: mobile, hasTouch: mobile, acceptDownloads: true });
   const errors = [];
   const tracked = [];
@@ -82,6 +83,7 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     { applicationId: "fixture-app-03", category: "IB", status: "SUBMITTED", createdAt, business: { organisationName: "Crestline Trading Network", countryCode: "IN", brokerageDetails: "Community education and introducing services" }, contact: { name: "Dana Shah", email: "network@example.test" } },
     { applicationId: "fixture-app-04", category: "INSTITUTIONAL", status: "APPROVED", createdAt, business: { organisationName: "Summit Education Lab", countryCode: "GB" }, contact: { name: "Avery Claire", email: "summit@example.test" } },
   ];
+  if (portalMode) await context.addInitScript(mode => sessionStorage.setItem("portal-fixture-mode", mode), portalMode);
   if (aal) await context.addInitScript(active => {
     if (!localStorage.getItem("sb-127-auth-token")) localStorage.setItem("sb-127-auth-token", JSON.stringify(active));
   }, session(aal));
@@ -131,22 +133,44 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     if (path === "/api/partners/portal/me") {
       if (!verified && locked) return error("MFA_REQUIRED", "Complete two-factor authentication.", 403);
       return data({ memberships: [{ ...brand, slug: "example-trading-academy", role: readOnly ? "FINANCE_VIEWER" : "OWNER",
-        permissions: readOnly ? ["FINANCE_READ"] : ["CLAIM_READ", "CLAIM_MANAGE", "CAMPAIGN_READ", "FINANCE_READ", "ANALYTICS_READ", "WITHDRAWAL_REQUEST"] }] });
+        permissions: readOnly ? ["FINANCE_READ"] : ["CLAIM_READ", "CLAIM_MANAGE", "CAMPAIGN_READ", "FINANCE_READ", "ANALYTICS_READ", "WITHDRAWAL_REQUEST", "PROOF_READ"] }] });
     }
 
     if (path === "/api/admin/partners/" + partnerId + "/student-allocations" && post)
       return data({ allocationId, status: "ACTIVE" }, 201);
-    if (path.endsWith("/student-allocations")) return data(paged([{ allocationId, status: "ACTIVE", expiresAt: future, quantity: 20, distribution: ["EMAIL", "LINK"], available: 9, reserved: 3, consumed: 8 }]));
+    if (path.endsWith("/overview")) return data(readOnly ? {
+      referredRevenue: { amountMinor: "0", currency: "USD", scale: 2 },
+      earnedCommission: { amountMinor: "0", currency: "USD", scale: 2 },
+    } : {
+      availableStudentBenefits: 9, activePromotions: portalMode === "paused" ? 0 : 1,
+      referredRevenue: { amountMinor: "35000", currency: "USD", scale: 2 },
+      earnedCommission: { amountMinor: "1234", currency: "USD", scale: 2 },
+    });
+    if (path.endsWith("/settlement-destinations")) return data({
+      canConfigure: true, enabled: portalMode === "finance-open", currentRailReference: "fixture-rail",
+      verifiedDestinations: [{ railReference: "fixture-rail", label: "Verified INR destination", currency: "INR" }],
+      destinations: [{ railReference: "fixture-rail", label: "Verified INR destination", currency: "INR" }],
+    });
+    if (path.endsWith("/proof/analytics")) return data({
+      accountsActivated: 8, phase1Completed: 3, phase2Completed: 1, fundedStageAccounts: 1,
+      studentsReceivingFirstPayout: 0, approvedCertificatesAvailable: 0,
+    });
+    if (path.endsWith("/proof/certificates") && path.startsWith("/api/partners/")) return data(paged([]));
+    if (path.endsWith("/student-allocations")) return data(paged([{ allocationId, status: "ACTIVE", expiresAt: portalExpiry, quantity: 20, distribution: ["EMAIL", "LINK"], available: 9, reserved: 3, consumed: 8 }]));
     if (path.endsWith("/student-invitations/export")) return route.fulfill({ contentType: "text/csv", body: "invitationId,claimUrl\r\nexample,http://localhost/claim\r\n" });
     if (path.endsWith("/student-invitations")) return post
       ? data({ batchId: "fixture-batch", issued: 1, rejected: 0, results: [{ invitationId: "fixture-invitation", mode: body.mode, status: "ISSUED" }] }, 201)
-      : data(paged([{ invitationId: "one", email: "test-student@example.test", status: "ISSUED", expiresAt: future }]));
+      : data(paged([
+        { invitationId: "one", email: "student-one@example.test", status: "ISSUED", expiresAt: portalExpiry },
+        { invitationId: "two", email: "student-two@example.test", status: "REDEEMED", expiresAt: portalExpiry, activatedAt: "2026-12-10T10:00:00Z", progression: { phase: "PHASE_1" } },
+        { invitationId: "three", email: "student-three@example.test", status: "REVOKED", expiresAt: portalExpiry },
+      ]));
     if (path.endsWith("/campaigns")) return data(paged([{ campaignId: "fixture-campaign", state: "ACTIVE", discountBps: 2000, quantity: 20, remaining: 12,
-      startsAt: "2099-11-01T10:00:00.000Z", endsAt: future, eligibleProducts: [{ productType: "CHALLENGE", productCode: "2step", accountSize: 5000 }],
+      startsAt: "2026-12-01T10:00:00.000Z", endsAt: portalExpiry, eligibleProducts: [{ productType: "CHALLENGE", productCode: "2step", accountSize: 5000 }],
       distributionPath: "/r/example-trading-academy?campaignId=fixture-campaign" }]));
     if (path.endsWith("/commerce-metrics")) return data({ currency: "USD", grossRevenueMinor: "35000", confirmedOrders: 4, acquiredCustomers: 3 });
-    if (path.endsWith("/commissions")) return data({ ...paged([{ entryId: "fixture-ledger", amountMinor: "1234", currency: "USD", clearanceState: "PENDING" }]), balances: { currency: "USD", scale: 2, pendingMinor: "1234", clearedMinor: "0", paidMinor: "0", availableMinor: "0" } });
-    if (path.endsWith("/settlements")) return data(paged([]));
+    if (path.endsWith("/commissions")) return data({ ...paged([{ entryId: "fixture-ledger", createdAt: "2026-12-10T10:00:00.000Z", amountMinor: "1234", currency: "USD", clearanceState: "PENDING" }]), balances: { currency: "USD", scale: 2, pendingMinor: "1234", clearedMinor: "0", paidMinor: "0", availableMinor: "0" } });
+    if (path.endsWith("/settlements")) return post ? data({ settlementId: "fixture-withdrawal" }, 201) : data(paged([]));
     if (path.endsWith("/financial-statement")) return route.fulfill({ contentType: "text/csv", body: "record_id\nfixture-ledger\n" });
     if (path === "/api/partners/claims/credential" && headers["x-partners-credential"] === studentToken) return data({
       ...brand, expiresAt: future, offerRevision: digest,
@@ -347,6 +371,7 @@ try {
         await screenshot(page, "claim-workspace-" + engine + ".png");
         await page.getByRole("link", { name: "Promote", exact: true }).click();
         await page.getByText("20%", { exact: true }).waitFor();
+        await screenshot(page, "portal-promote-enabled-" + engine + ".png");
         await page.getByRole("link", { name: "Earn", exact: true }).click();
         await page.getByText("fixture-ledger", { exact: true }).waitFor();
         await page.reload();
@@ -384,6 +409,50 @@ try {
         assert.equal(await page.getByRole("link", { name: "Promote", exact: true }).count(), 0);
         assert.equal(await page.getByRole("button", { name: "Request withdrawal" }).count(), 0);
         assert.equal(tracked.some(call => call.path.endsWith("/commerce-metrics")), false);
+      });
+      console.log(engine + " — portal redesign, paused release and existing withdrawal operations");
+      await useCase(browser, { mobile, aal: "aal2", portalMode: "paused" }, async ({ page, tracked }) => {
+        await page.goto(base + "/partners/portal/" + partnerId + "?tab=claim");
+        await page.getByRole("heading", { name: "Student claims" }).waitFor();
+        await page.getByRole("heading", { name: "Invite students" }).waitFor();
+        await page.getByText("Available student benefits", { exact: true }).waitFor();
+        await page.getByText("student-one@example.test", { exact: true }).waitFor();
+        const viewportWidths = await page.evaluate(() => ({ actual: document.documentElement.scrollWidth, viewport: innerWidth }));
+        assert.ok(viewportWidths.actual <= viewportWidths.viewport, JSON.stringify(viewportWidths));
+        await screenshot(page, "portal-claim-" + engine + ".png");
+
+        await page.getByRole("navigation", { name: "Partner workspace" }).getByRole("link", { name: "Promote", exact: true }).click();
+        await page.getByText("Referrals are paused", { exact: true }).waitFor();
+        assert.equal(await page.getByLabel("Evergreen referral link").count(), 0);
+        assert.equal(tracked.some(call => call.path.endsWith("/campaigns")), false);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await screenshot(page, "portal-promote-" + engine + ".png");
+
+        await page.getByRole("link", { name: "Open Earn" }).click();
+        await page.getByText("New earnings and withdrawals are paused", { exact: true }).waitFor();
+        await page.getByText("fixture-ledger", { exact: true }).waitFor();
+        await page.getByText("No approved assets on this page.").waitFor();
+        assert.equal(await page.getByRole("button", { name: "Request withdrawal" }).count(), 0);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await screenshot(page, "portal-earn-" + engine + ".png");
+      });
+      await useCase(browser, { mobile, aal: "aal2", portalMode: "claims-paused" }, async ({ page }) => {
+        await page.goto(base + "/partners/portal/" + partnerId + "?tab=claim");
+        await page.getByText("New student claims are paused", { exact: true }).waitFor();
+        await page.getByRole("button", { name: "Revoke", exact: true }).waitFor();
+        assert.equal(await page.getByRole("heading", { name: "Invite students" }).count(), 0);
+      });
+      await useCase(browser, { mobile, aal: "aal2", portalMode: "finance-open" }, async ({ page, tracked }) => {
+        await page.goto(base + "/partners/portal/" + partnerId + "?tab=earn");
+        await page.getByRole("button", { name: "Save settlement destination" }).click();
+        await page.getByText("Settlement destination updated.", { exact: true }).waitFor();
+        await page.getByLabel("Amount in USD").fill("10.50");
+        await page.getByRole("button", { name: "Request withdrawal", exact: true }).click();
+        await page.getByText("Withdrawal requested.", { exact: true }).waitFor();
+        assert.deepEqual(tracked.find(call => call.method === "PUT" && call.path.endsWith("/settlement-destinations")).body, { settlementRailRef: "fixture-rail" });
+        const request = tracked.find(call => call.method === "POST" && call.path.endsWith("/settlements"));
+        assert.deepEqual(request.body, { amountMinor: "1050", settlementRailRef: "fixture-rail" });
+        assert.match(request.headers["idempotency-key"], /^[a-f0-9-]{36}$/);
       });
       console.log(engine + " — complimentary student activation and refresh recovery");
       await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
