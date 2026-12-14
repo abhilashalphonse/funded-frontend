@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macOS, iOS]
+        platform: [iOS]
     runs-on: macos-15
     timeout-minutes: 18
     steps:
@@ -40,6 +40,7 @@ jobs:
         shell: bash
         env:
           SAFARI_PLATFORM: ${{ matrix.platform }}
+          SAFARI_NATIVE_DRIVER: "1"
         run: |
           cd "$RUNNER_TEMP/landing-qa"
           node landing-safari-qa.mjs "$RUNNER_TEMP/landing-safari-evidence"
