@@ -296,18 +296,9 @@ function ChallengeConfigurationFields() {
   </>;
 }
 
-function DuplicateScopeField() {
-  return <Field label="Duplicate claims"><select name="duplicateScope" defaultValue="" required>
-    <option value="">Choose the approved policy</option>
-    <option value="ALLOCATION">One claim per student per allocation</option>
-    <option value="ENTITLEMENT">One claim per invitation</option>
-  </select></Field>;
-}
-
 function offerName(offer) {
   const { phase1ProfitTarget, phase2ProfitTarget } = offer.offerSnapshot.rules;
-  const scope = offer.duplicateScope === "ALLOCATION" ? "Once per student" : "Per invitation";
-  return "$5,000 2-Step · " + phase1ProfitTarget + "% / " + phase2ProfitTarget + "% · " + scope;
+  return "$5,000 2-Step · " + phase1ProfitTarget + "% / " + phase2ProfitTarget + "%";
 }
 
 function StudentOfferSettings({ api }) {
@@ -319,14 +310,13 @@ function StudentOfferSettings({ api }) {
     </article>}>
       {reload => <details><summary>Record an approved $5,000 2-Step configuration</summary>
         <Submit title="Approve student configuration" onChange={reload}
-          confirmation="Record these exact Challenge rules, verified-recipient email delivery, and the selected duplicate-claim policy as approved?"
+          confirmation="Record these exact Challenge rules and verified-recipient email delivery as approved?"
           submit={form => write(api, "/student-offers", {
-            challengeConfiguration: challengeConfiguration(form), duplicateScope: form.get("duplicateScope"),
+            challengeConfiguration: challengeConfiguration(form),
             approvalEvidence: text(form, "approvalEvidence"), authoriseRecipientBoundEmail: form.get("authoriseEmail") === "on",
           })}>
           <Input name="approvalEvidence" label="Product-owner approval record" maxLength={240} />
           <ChallengeConfigurationFields />
-          <DuplicateScopeField />
           <label className="px-check"><input type="checkbox" name="authoriseEmail" required />The approval permits invitations bound to each student’s verified email.</label>
         </Submit>
       </details>}
@@ -366,6 +356,7 @@ function ApprovedStudentAllocation({ api, buildApi, onChange }) {
 function Students({ api, buildApi, extras, partnerId }) {
   const [roster, setRoster] = useState(false);
   return <>
+    <p className="partner-inline-note">Each verified student can claim one complimentary Challenge across all participating institutions.</p>
     <AdminList api={api} path="/student-allocations" empty="No student allocations have been created." render={(item, reload) => <article className="px-record" key={item.allocationId}>
       <h3>{item.offerSnapshot?.accountSize === 5000 ? "$5,000 2-Step Challenge" : "Student allocation"}</h3>
       <Facts facts={[
@@ -397,14 +388,13 @@ function Students({ api, buildApi, extras, partnerId }) {
           challengeConfiguration: challengeConfiguration(form),
           approvalEvidence: text(form, "approvalEvidence"),
           quantity: number(form, "quantity"), startsAt: iso(form, "startsAt"), expiresAt: iso(form, "expiresAt"),
-          eligibility: { mode: roster ? "APPROVED_EMAILS" : "RECIPIENT_BOUND", duplicateScope: form.get("duplicateScope"), ...(roster && { approvedEmails: text(form, "approvedEmails").split(/\s+/) }) },
+          eligibility: { mode: roster ? "APPROVED_EMAILS" : "RECIPIENT_BOUND", ...(roster && { approvedEmails: text(form, "approvedEmails").split(/\s+/) }) },
           distribution: form.getAll("distribution"),
         })}>
           <Input name="approvalEvidence" label="Product-owner approval record" maxLength={240} />
           <Input name="quantity" label="Quantity" type="number" min="1" max="100000" />
           <Input name="startsAt" label="Start (local time)" type="datetime-local" />
           <Input name="expiresAt" label="Expiry (local time)" type="datetime-local" />
-          <DuplicateScopeField />
           {roster && <Field label="Approved email roster"><textarea name="approvedEmails" rows={3} required /></Field>}
           <fieldset><legend>Approved distribution</legend><label className="px-check"><input type="checkbox" name="distribution" value="EMAIL" />Email</label>
             {roster && <label className="px-check"><input type="checkbox" name="distribution" value="LINK" />Single-use links</label>}</fieldset>

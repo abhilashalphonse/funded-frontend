@@ -171,7 +171,7 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     });
     if (path.endsWith("/proof/certificates") && path.startsWith("/api/partners/")) return data(paged([]));
     if (path === "/api/admin/partners/student-offers") return data(paged([{
-      studentOfferId: "fixture-offer", duplicateScope: "ALLOCATION",
+      studentOfferId: "fixture-offer", duplicateScope: "PROGRAMME",
       offerSnapshot: { rules: { phase1ProfitTarget: 8, phase2ProfitTarget: 5 } },
     }]));
     if (path.endsWith("/student-allocations")) return post ? data({ allocationId }, 201) : data(paged([{
@@ -199,6 +199,7 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
         commercial: { profitSplit: 80, payoutFrequency: "Biweekly", newsTrading: true, weekendHolding: false } },
     });
     if (path === "/api/partners/claims/credential/session" && headers["x-partners-credential"] === studentToken) {
+      if (portalMode === "student-already-claimed") return error("STUDENT_ALREADY_CLAIMED", "This verified student has already claimed a complimentary Challenge in the Institutional Partnership Programme.", 409);
       return tracked.some(call => call.path.endsWith("/redeem"))
         ? data({ redemption: { redemptionId: "fixture-redemption", state: "PROVISIONING" } }) : data({ eligible: true });
     }
@@ -550,6 +551,13 @@ try {
       });
 
       console.log(engine + " — Super Admin intake and authoritative checkout fallback");
+      await useCase(browser, { mobile, aal: "aal2", portalMode: "student-already-claimed" }, async ({ page, tracked }) => {
+        await page.goto(base + "/partners/claims#token=" + studentToken);
+        await page.getByText("This verified student has already claimed a complimentary Challenge in the Institutional Partnership Programme.", { exact: true }).waitFor();
+        await page.getByRole("link", { name: "Open my dashboard" }).waitFor();
+        assert.equal(await page.getByRole("button", { name: "Activate challenge" }).count(), 0);
+        assert.equal(tracked.some(call => call.path.endsWith("/redeem")), false);
+      });
       await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
         await page.goto(base + "/admin?page=partners");
         await page.getByRole("heading", { name: "Partner registry" }).waitFor();
@@ -614,6 +622,7 @@ try {
         assert.ok(tracked.some(call => call.path.startsWith("/api/admin/partners/") && call.path.endsWith("/acquisition-funnel")));
         if (outputs) await adminFunnel.screenshot({ path: join(outputs, "admin-acquisition-" + engine + ".png"), animations: "disabled" });
         await section("Students");
+        await page.getByText("Each verified student can claim one complimentary Challenge across all participating institutions.", { exact: true }).waitFor();
         await page.getByRole("heading", { name: "Allocate student accounts" }).waitFor();
         const standard = page.locator("form").filter({ has: page.getByRole("button", { name: "Create allocation", exact: true }) });
         assert.equal(await standard.locator("input,select").count(), 3);
@@ -631,14 +640,16 @@ try {
           phase1ProfitTarget: "8", phase2ProfitTarget: "5", dailyLoss: "5", maxLoss: "10", minTradingDays: "4", profitSplit: "80",
         })) await allocation.locator('input[name="' + field + '"]').fill(value);
         for (const [field, value] of Object.entries({
-          duplicateScope: "ALLOCATION", payoutFrequency: "Biweekly", newsTrading: "YES", weekendHolding: "NO",
+          payoutFrequency: "Biweekly", newsTrading: "YES", weekendHolding: "NO",
         })) await allocation.locator('select[name="' + field + '"]').selectOption(value);
         await allocation.getByLabel("Email", { exact: true }).check();
         await Promise.all([
           page.waitForResponse(response => response.url().endsWith("/student-allocations") && response.request().method() === "POST"),
           allocation.getByRole("button", { name: "Create student allocation" }).click(),
         ]);
-        assert.equal(tracked.find(call => call.method === "POST" && call.body?.challengeConfiguration).body.challengeConfiguration.accountSize, 5000);
+        const custom = tracked.find(call => call.method === "POST" && call.body?.challengeConfiguration).body;
+        assert.equal(custom.challengeConfiguration.accountSize, 5000);
+        assert.equal(Object.hasOwn(custom.eligibility, "duplicateScope"), false);
       });
       await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
         const quoteResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/payments/upi/quote");

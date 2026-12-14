@@ -225,7 +225,10 @@ export function StudentClaimPage({ token = getToken(), onAuthRedirect }) {
       : user && session.loading ? <Feedback>Checking your invitation and activation status…</Feedback>
       : user && session.error && !isEnded(session.error) ? <>
         <InvitationError error={session.error} onRetry={session.reload} />
-        <SwitchAccount signOut={signOut} onSwitched={() => setAuthView("login")} />
+        {session.error.code === "STUDENT_ALREADY_CLAIMED" ? <>
+          <p>Use your original ACG Funded account to view that Challenge.</p>
+          <a className="px-button" href="/?postPurchase=dashboard">Open my dashboard</a>
+        </> : <SwitchAccount signOut={signOut} onSwitched={() => setAuthView("login")} />}
       </>
       : claim.error || (user && session.error) ? <>
         <InvitationError error={claim.error ?? session.error} onRetry={() => { claim.reload(); session.reload(); }} />
