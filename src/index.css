@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant landing (&:where(.funded-landing *));
+
 @theme {
   /* Custom brand colors */
   --color-brand-canvas: #05060A;
@@ -8,12 +10,19 @@
   --color-brand-gold: #D4AF37;
   --color-brand-action: #E5B500;
 
+  /* Opaque storefront foregrounds keep their contrast on canvas and raised panels. */
+  --color-storefront-heading: #B2B4BE;
+  --color-storefront-secondary: #A9ABB5;
+  --color-storefront-muted: #9598A4;
+  --color-storefront-icon: #858996;
+  --color-storefront-control: #737782;
+
   /* Custom background pattern */
   --bg-image-grid-pattern: linear-gradient(to right, rgba(255,255,255,0.02) 1px, transparent 1px), 
                            linear-gradient(to bottom, rgba(255,255,255,0.02) 1px, transparent 1px);
 
   /* Custom animation definition */
-  --animate-fade-in-up: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  --animate-fade-in-up: fade-in-up 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
 
   /* Keyframes for the animation */
   @keyframes fade-in-up {
@@ -30,6 +39,27 @@
 
 @utility purchase-cta {
   @apply flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-action px-3 py-2 text-center text-sm font-semibold text-brand-canvas transition-colors hover:bg-[#F0C128] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-action disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-brand-action lg:min-h-14;
+}
+
+@utility storefront-container {
+  @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+}
+
+@utility storefront-section {
+  @apply py-12 sm:py-16 lg:py-20;
+}
+
+@utility storefront-anchor {
+  scroll-margin-top: 4.5rem;
+}
+
+.funded-landing {
+  color-scheme: dark;
+}
+
+:is(.funded-landing, .storefront-support-dialog) :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: var(--storefront-focus-offset, 3px);
 }
 
 /* Keep every dashboard tab on the same compact account-overview surface. */

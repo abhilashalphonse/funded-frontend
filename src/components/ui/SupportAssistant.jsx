@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Bot, ChevronDown, LifeBuoy, Send, UserRound, X } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
 
@@ -23,7 +24,7 @@ const starters = [
   "I have a payout question",
 ];
 
-export default function SupportAssistant() {
+export default function SupportAssistant({ launchTarget }) {
   const { user, getAccessToken } = useAuth();
   const [open, setOpen] = useState(false);
   const [conversationId, setConversationId] = useState(() =>
@@ -40,7 +41,18 @@ export default function SupportAssistant() {
   const [status, setStatus] = useState("OPEN");
   const [error, setError] = useState("");
   const scrollRef = useRef(null);
+  const launcherRef = useRef(null);
+  const dialogRef = useRef(null);
   const sessionId = useMemo(() => supportSessionId(), []);
+
+  useEffect(() => {
+    if (open && launchTarget) dialogRef.current?.focus();
+  }, [open, launchTarget]);
+
+  function closeMessenger() {
+    setOpen(false);
+    if (launchTarget) launcherRef.current?.focus();
+  }
 
   useEffect(() => {
     if (!open || !conversationId) return;
@@ -184,26 +196,59 @@ export default function SupportAssistant() {
     }
   }
 
+  const landingLauncher = launchTarget && createPortal(
+    <button
+      ref={launcherRef}
+      type="button"
+      onClick={() => setOpen(current => !current)}
+      aria-label="Open ACG Support"
+      aria-expanded={open}
+      className="grid size-11 place-items-center rounded-md text-storefront-secondary transition-colors hover:bg-white/[0.06] hover:text-white"
+    >
+      <LifeBuoy size={20} strokeWidth={1.8} />
+    </button>,
+    launchTarget
+  );
+
   return (
     <>
+      {landingLauncher}
       {open && (
         <>
           <button
             type="button"
             aria-label="Close support messenger"
-            onClick={() => setOpen(false)}
+            onClick={closeMessenger}
             className="fixed inset-0 z-[98] bg-black/45 backdrop-blur-[1px] sm:hidden"
           />
 
           <section
+            ref={dialogRef}
             role="dialog"
             aria-modal="true"
             aria-label="ACG Support"
-            className="
+            tabIndex={launchTarget ? -1 : undefined}
+            onKeyDown={event => {
+              if (!launchTarget) return;
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                closeMessenger();
+              }
+              if (event.key !== 'Tab') return;
+              const focusable = event.currentTarget.querySelectorAll('button:not(:disabled), textarea:not(:disabled), a[href]');
+              const next = event.shiftKey ? focusable[focusable.length - 1] : focusable[0];
+              const boundary = event.shiftKey ? focusable[0] : focusable[focusable.length - 1];
+              if (document.activeElement === boundary || document.activeElement === dialogRef.current) {
+                event.preventDefault();
+                next?.focus();
+              }
+            }}
+            className={`
               fixed inset-0 z-[99] flex min-h-0 flex-col overflow-hidden bg-[#0b0b0c] text-white
-              sm:inset-auto sm:bottom-[92px] sm:right-5 sm:h-[min(720px,calc(100vh-120px))] sm:w-[400px]
+              sm:inset-auto sm:right-5 sm:h-[min(720px,calc(100vh-120px))] sm:w-[400px]
               sm:rounded-[20px] sm:border sm:border-white/[0.1] sm:shadow-[0_24px_80px_rgba(0,0,0,0.55)]
-            "
+              ${launchTarget ? 'storefront-support-dialog outline-none sm:top-[4.25rem]' : 'sm:bottom-[92px]'}
+            `}
           >
             <header className="shrink-0 border-b border-white/[0.08] bg-[#0b0b0c] px-4 pb-4 pt-[max(env(safe-area-inset-top),16px)] sm:px-5 sm:pb-4 sm:pt-4">
               <div className="flex items-start justify-between gap-4">
@@ -216,7 +261,7 @@ export default function SupportAssistant() {
                       <h2 className="truncate text-[14px] font-semibold tracking-[-0.01em]">ACG Support</h2>
                       <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
                     </div>
-                    <p className="mt-1 truncate text-[11px] text-zinc-500">
+                    <p className="mt-1 truncate text-[11px] text-storefront-muted">
                       {status === "ESCALATED"
                         ? "Human support active"
                         : user
@@ -228,9 +273,9 @@ export default function SupportAssistant() {
 
                 <button
                   type="button"
-                  onClick={() => setOpen(false)}
+                  onClick={closeMessenger}
                   aria-label="Close ACG Support"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-zinc-500 transition hover:bg-white/[0.06] hover:text-white"
+                  className="grid size-10 shrink-0 place-items-center rounded-full text-storefront-icon transition hover:bg-white/[0.06] hover:text-white"
                 >
                   <X size={17} />
                 </button>
@@ -264,7 +309,7 @@ export default function SupportAssistant() {
                       : "rounded-[18px] rounded-bl-[6px] bg-[#171719] text-zinc-200"}`}
                   >
                     {message.role !== "user" && message.source && (
-                      <div className="mb-1 text-[9px] font-semibold uppercase tracking-[0.08em] text-zinc-500">
+                      <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-storefront-muted">
                         {message.source === "human" ? "Human support" : "ACG Support"}
                       </div>
                     )}
@@ -285,7 +330,7 @@ export default function SupportAssistant() {
 
               {messages.length <= 1 && (
                 <div className="space-y-2 pt-2">
-                  <p className="px-1 text-[10px] font-medium uppercase tracking-[0.12em] text-zinc-600">Common questions</p>
+                  <p className="px-1 text-[10px] font-medium uppercase tracking-[0.12em] text-storefront-muted">Common questions</p>
                   <div className="grid gap-2">
                     {starters.map(starter => (
                       <button
@@ -295,7 +340,7 @@ export default function SupportAssistant() {
                         className="flex min-h-11 items-center justify-between rounded-xl border border-white/[0.08] bg-[#121214] px-3.5 text-left text-[12px] text-zinc-300 transition hover:border-white/[0.14] hover:bg-[#171719] hover:text-white"
                       >
                         <span>{starter}</span>
-                        <span className="ml-3 text-zinc-600">›</span>
+                        <span className="ml-3 text-storefront-icon" aria-hidden="true">›</span>
                       </button>
                     ))}
                   </div>
@@ -322,8 +367,9 @@ export default function SupportAssistant() {
                   }}
                   rows={1}
                   maxLength={3000}
+                  aria-label={status === "ESCALATED" ? "Message human support" : "Message ACG Support"}
                   placeholder={status === "ESCALATED" ? "Message human support" : "Message ACG Support"}
-                  className="max-h-28 min-h-10 flex-1 resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-white outline-none placeholder:text-zinc-600"
+                  className="max-h-28 min-h-10 min-w-0 flex-1 resize-none bg-transparent px-2 py-2.5 text-[13px] leading-5 text-white outline-none placeholder:text-storefront-muted"
                 />
                 <button
                   type="button"
@@ -341,19 +387,19 @@ export default function SupportAssistant() {
                   type="button"
                   onClick={requestHuman}
                   disabled={sending || status === "ESCALATED"}
-                  className="inline-flex items-center gap-1.5 text-[10px] text-zinc-500 transition hover:text-zinc-300 disabled:cursor-default disabled:text-zinc-700"
+                  className="inline-flex items-center gap-1.5 text-[10px] text-storefront-muted transition hover:text-zinc-300 disabled:cursor-default"
                 >
                   <UserRound size={11} />
                   {status === "ESCALATED" ? "Human support active" : "Talk to a person"}
                 </button>
-                <span className="text-right text-[9px] text-zinc-700">Never share passwords or private keys</span>
+                <span className="text-right text-[10px] text-storefront-muted">Never share passwords or private keys</span>
               </div>
             </footer>
           </section>
         </>
       )}
 
-      {!open && (
+      {!open && !launchTarget && (
         <button
           type="button"
           onClick={() => setOpen(true)}

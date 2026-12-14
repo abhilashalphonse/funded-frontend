@@ -91,7 +91,7 @@ function TraderLaunchingPage() {
   );
 }
 
-function App() {
+function App({ onLandingSupportTarget }) {
   const [screen, setScreen] = useState(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
@@ -533,6 +533,7 @@ function App() {
 
   return (
     <Homepage
+      onSupportTarget={onLandingSupportTarget}
       partnersEnabled={Boolean(release?.publicPage)}
       partnerReferral={activePartnerReferral}
       initialChallenge={referralArrival.challenge}

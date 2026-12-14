@@ -40,7 +40,7 @@ function SegmentedControl({ options, value, onChange, size = 'md', ariaLabel }) 
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-md border border-white/[0.08] bg-[#0A0C12] p-1"
+      className="inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-md border border-storefront-control bg-brand-surface p-1"
     >
       {options.map((opt) => {
         const active = opt.value === value;
@@ -53,7 +53,7 @@ function SegmentedControl({ options, value, onChange, size = 'md', ariaLabel }) 
             onClick={() => onChange(opt.value)}
             className={`relative rounded-[5px] font-medium transition-colors duration-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 focus-visible:ring-offset-1 focus-visible:ring-offset-[#0A0C12] ${
               size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-5 py-2 text-sm'
-            } ${active ? 'bg-white text-[#05060A]' : 'text-gray-400 hover:text-white hover:bg-white/[0.04]'}`}
+            } ${active ? 'bg-white text-[#05060A]' : 'text-storefront-secondary hover:text-white hover:bg-white/[0.04]'}`}
           >
             {opt.label}
           </button>
@@ -67,24 +67,25 @@ function SegmentedControl({ options, value, onChange, size = 'md', ariaLabel }) 
    ChallengeHeader
    ============================================================================ */
 
-function ChallengeHeader({ onBack, instantAvailable }) {
+function ChallengeHeader({ onBack, instantAvailable, embedded }) {
+  const Heading = embedded ? 'h2' : 'h1';
   return (
     <div className={`relative flex flex-col items-center text-center ${onBack ? 'pt-12 sm:pt-0' : ''} ${instantAvailable ? 'mb-5 sm:mb-8' : 'mb-10'}`}>
       {onBack && (
         <button
           type="button"
           onClick={onBack}
-          className="absolute left-0 top-0 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-gray-400 transition hover:text-white"
+          className="absolute left-0 top-0 inline-flex min-h-11 items-center gap-1.5 rounded-md px-1 text-sm text-storefront-secondary transition hover:text-white"
         >
           <ChevronLeft className="h-4 w-4" />
           Back
         </button>
       )}
-      <h1 className="text-3xl font-semibold leading-[1.1] tracking-tighter text-white sm:text-5xl">
+      <Heading className="text-3xl font-semibold leading-[1.1] tracking-tighter text-white sm:text-5xl">
         {instantAvailable ? 'Choose your account' : 'Build Your Challenge'}
-      </h1>
+      </Heading>
       {!instantAvailable && (
-        <p className="mt-3 max-w-md text-base font-light text-gray-400 sm:text-lg">
+        <p className="mt-3 max-w-md text-base font-light text-storefront-secondary sm:text-lg">
           You choose the capital, risk and trading conditions. We price the risk.
         </p>
       )}
@@ -112,8 +113,8 @@ function ProductCategorySelector() {
       <label className="min-w-0 cursor-not-allowed">
         <input type="radio" name={categoryId} value="futures" disabled aria-label="Futures" aria-describedby={futuresStatusId} className="sr-only" />
         <span className="flex h-full flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-brand-surface px-2 py-2.5 text-center sm:px-4 sm:py-3">
-          <span className="text-sm font-semibold text-zinc-400 sm:text-base">Futures</span>
-          <span id={futuresStatusId} className="rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] leading-4 text-zinc-500 sm:text-xs">
+          <span className="text-sm font-semibold text-storefront-secondary sm:text-base">Futures</span>
+          <span id={futuresStatusId} className="rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] leading-4 text-storefront-muted sm:text-xs">
             Coming Soon
           </span>
         </span>
@@ -138,27 +139,27 @@ function PathCard({ title, description, detail, note, active, onSelect, compact 
       } ${
         active
           ? 'border-brand-action/70 bg-brand-action/[0.10] text-brand-action'
-          : 'border-white/[0.10] bg-brand-surface text-zinc-300 hover:border-white/25 hover:text-white'
+          : 'border-storefront-control bg-brand-surface text-zinc-300 hover:border-storefront-secondary hover:text-white'
       }`}
     >
       <div className={`flex items-center justify-between gap-2 ${compact ? 'sm:mb-3' : 'mb-3'}`}>
         <div>
           <div className={compact ? 'text-sm font-semibold sm:text-lg' : 'text-lg font-semibold'}>{title}</div>
-          <div className={`mt-1 text-xs text-zinc-400 ${compact ? 'hidden sm:block' : ''}`}>{description}</div>
+          <div className={`mt-1 text-xs text-storefront-secondary ${compact ? 'hidden sm:block' : ''}`}>{description}</div>
         </div>
         <span
           aria-hidden="true"
           className={`size-6 shrink-0 items-center justify-center rounded-full border ${compact ? 'hidden sm:flex' : 'flex'} ${
             active
               ? 'border-brand-action bg-brand-action'
-              : 'border-white/20'
+              : 'border-storefront-control'
           }`}
         >
           {active && <Check className="size-3.5 text-brand-canvas" strokeWidth={3} />}
         </span>
       </div>
-      <div className={`text-xs text-zinc-400 ${compact ? 'hidden sm:block' : ''}`}>{detail}</div>
-      <div className={`mt-4 min-h-4 text-[11px] font-medium uppercase tracking-wider text-zinc-400 ${compact ? 'hidden sm:block' : ''}`}>{note}</div>
+      <div className={`text-xs text-storefront-secondary ${compact ? 'hidden sm:block' : ''}`}>{detail}</div>
+      <div className={`mt-4 min-h-4 text-[11px] font-medium uppercase tracking-wider text-storefront-secondary ${compact ? 'hidden sm:block' : ''}`}>{note}</div>
     </button>
   );
 }
@@ -167,7 +168,7 @@ function PathSelector({ step, onChange, instantAvailable, instantSelected, onSel
   return (
     <section aria-label={instantAvailable ? 'Account product' : 'Evaluation type'} className={instantAvailable ? 'mb-6 sm:mb-10' : 'mb-12'}>
       {!instantAvailable && <div className="text-center mb-4">
-        <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">
+        <div className="text-xs font-medium text-storefront-muted uppercase tracking-wider">
           Choose your evaluation
         </div>
       </div>}
@@ -216,7 +217,7 @@ function PresetSelector({ activePresetId, onSelect }) {
           className={`px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${
             activePresetId === preset.id
               ? 'border-white/40 text-white bg-white/[0.06]'
-              : 'border-white/[0.08] text-gray-400 hover:text-white hover:border-white/20'
+              : 'border-storefront-control text-storefront-secondary hover:text-white hover:border-storefront-secondary'
           }`}
           title={preset.description}
         >
@@ -257,10 +258,10 @@ function AccountSizeSelector({ step, value, onChange }) {
   return (
     <div className="flex flex-col items-center mb-14">
       <div className="text-center mb-4">
-  <div className="text-xs font-medium text-gray-500 uppercase tracking-wider">
+  <div className="text-xs font-medium text-storefront-muted uppercase tracking-wider">
     Choose your account size
   </div>
-  <div className="text-xs text-gray-600 mt-1">
+  <div className="text-xs text-storefront-muted mt-1">
     Start with the account size that fits your strategy
   </div>
 </div>
@@ -288,16 +289,17 @@ function AccountSizeSelector({ step, value, onChange }) {
             <button
               key={anchor}
               type="button"
+              aria-pressed={active}
               onClick={() => onChange(anchor)}
               className={`relative px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 ${
   active
     ? 'border-brand-action bg-brand-action text-brand-canvas'
-    : 'border-white/[0.08] text-gray-400 hover:text-white hover:border-white/20'
+    : 'border-storefront-control text-storefront-secondary hover:text-white hover:border-storefront-secondary'
 }`}
             >
               {formatAccountSize(anchor)}
               {recommended && (
-  <span className="absolute -top-2 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-gray-500 bg-[#05060A] px-1.5">
+  <span className="absolute -top-2 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-storefront-muted bg-[#05060A] px-1.5">
     recommended
   </span>
 )}
@@ -308,7 +310,7 @@ function AccountSizeSelector({ step, value, onChange }) {
 
       <div className="w-full max-w-md px-1">
         <div className="relative h-6 flex items-center account-slider-wrapper">
-          <div className="absolute inset-x-0 h-[3px] rounded-full bg-white/[0.08]" />
+          <div className="absolute inset-x-0 h-[3px] rounded-full bg-storefront-control" />
           <div
             className="absolute h-[3px] rounded-full bg-brand-action transition-[width] duration-150 ease-out"
             style={{ width: `${percent}%` }}
@@ -324,7 +326,7 @@ function AccountSizeSelector({ step, value, onChange }) {
             className="account-slider relative w-full appearance-none bg-transparent"
           />
         </div>
-        <div className="flex justify-between mt-3 text-xs text-gray-500 font-mono">
+        <div className="flex justify-between mt-3 text-xs text-storefront-muted font-mono">
           <span>{formatAccountSize(min)}</span>
           <span>{formatAccountSize(max)}</span>
         </div>
@@ -364,16 +366,16 @@ function RuleControl({ label, value, unit = '%', bounds, onChange, helpText, err
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-sm font-medium text-gray-200">{label}</div>
-          {helpText && <div className="text-xs text-gray-500 mt-0.5">{helpText}</div>}
+          {helpText && <div className="text-xs text-storefront-muted mt-0.5">{helpText}</div>}
         </div>
 
-        <div className="flex items-center gap-3 rounded-md border border-white/[0.08] bg-[#0A0C12]">
+        <div className="flex items-center justify-between gap-2 rounded-md border border-storefront-control bg-brand-surface sm:justify-start">
           <button
             type="button"
             onClick={dec}
             disabled={value <= min}
             aria-label={`Decrease ${label}`}
-            className="h-11 w-11 sm:h-9 sm:w-9 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/[0.04] disabled:opacity-30 disabled:hover:bg-transparent transition-colors rounded-l-md focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            className="h-11 w-11 sm:h-9 sm:w-9 flex items-center justify-center text-storefront-secondary hover:text-white hover:bg-white/[0.04] disabled:opacity-30 disabled:hover:bg-transparent transition-colors rounded-l-md focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
           >
             <Minus className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
@@ -386,7 +388,7 @@ function RuleControl({ label, value, unit = '%', bounds, onChange, helpText, err
             onClick={inc}
             disabled={value >= max}
             aria-label={`Increase ${label}`}
-            className="h-11 w-11 sm:h-9 sm:w-9 flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/[0.04] disabled:opacity-30 disabled:hover:bg-transparent transition-colors rounded-r-md focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            className="h-11 w-11 sm:h-9 sm:w-9 flex items-center justify-center text-storefront-secondary hover:text-white hover:bg-white/[0.04] disabled:opacity-30 disabled:hover:bg-transparent transition-colors rounded-r-md focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={2} />
           </button>
@@ -415,8 +417,8 @@ function PhaseTargets({ rules, onRuleChange }) {
       ].map(({ key, label }) => {
         const bounds = RULE_BOUNDS[key];
         return (
-          <div key={key} className="rounded-lg border border-white/[0.08] bg-[#0A0C12] p-4">
-            <div className="text-[11px] font-medium text-gray-500 uppercase tracking-wider mb-2">{label} Target</div>
+          <div key={key} className="rounded-lg border border-white/[0.08] bg-brand-surface p-3 sm:p-4">
+            <div className="text-[11px] font-medium text-storefront-muted uppercase tracking-wider mb-2">{label} Target</div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <span className="text-2xl font-medium tracking-tight text-white">{rules[key]}%</span>
               <div className="flex items-center gap-1">
@@ -425,7 +427,7 @@ function PhaseTargets({ rules, onRuleChange }) {
                   onClick={() => onRuleChange(key, clamp(rules[key] - bounds.increment, bounds.min, bounds.max))}
                   disabled={rules[key] <= bounds.min}
                   aria-label={`Decrease ${label} target`}
-                  className="h-10 w-10 sm:h-7 sm:w-7 flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+                  className="h-10 w-10 sm:h-7 sm:w-7 flex items-center justify-center rounded-md text-storefront-secondary hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
@@ -434,7 +436,7 @@ function PhaseTargets({ rules, onRuleChange }) {
                   onClick={() => onRuleChange(key, clamp(rules[key] + bounds.increment, bounds.min, bounds.max))}
                   disabled={rules[key] >= bounds.max}
                   aria-label={`Increase ${label} target`}
-                  className="h-10 w-10 sm:h-7 sm:w-7 flex items-center justify-center rounded-md text-gray-400 hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+                  className="h-10 w-10 sm:h-7 sm:w-7 flex items-center justify-center rounded-md text-storefront-secondary hover:text-white hover:bg-white/[0.06] disabled:opacity-30 disabled:hover:bg-transparent transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
@@ -453,9 +455,9 @@ function PhaseTargets({ rules, onRuleChange }) {
 
 function RuleConfigurator({ step, rules, onRuleChange, fieldErrors }) {
   return (
-    <section className="rounded-xl border border-white/[0.08] bg-[#0A0C12] p-6 mb-6">
+    <section className="mb-4 rounded-xl border border-white/[0.08] bg-brand-surface p-4 sm:mb-6 sm:p-6">
       <h2 className="text-sm font-medium text-white mb-1">Challenge rules</h2>
-      <p className="text-xs text-gray-500 mb-5">Adjust the parameters that define your challenge.</p>
+      <p className="text-xs text-storefront-muted mb-5">Adjust the parameters that define your challenge.</p>
 
       {step === STEP_TYPES.TWO_STEP && <PhaseTargets rules={rules} onRuleChange={onRuleChange} />}
 
@@ -510,7 +512,7 @@ function ToggleRow({ label, value, onChange, helpText }) {
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <div className="text-sm font-medium text-gray-200">{label}</div>
-        {helpText && <div className="text-xs text-gray-500 mt-0.5">{helpText}</div>}
+        {helpText && <div className="text-xs text-storefront-muted mt-0.5">{helpText}</div>}
       </div>
       <SegmentedControl
         size="sm"
@@ -530,20 +532,20 @@ function AdvancedOptions({ advanced, onAdvancedChange }) {
   const [open, setOpen] = useState(false);
 
   return (
-    <section className="rounded-xl border border-white/[0.08] bg-[#0A0C12] overflow-hidden mb-6">
+    <section className="mb-4 overflow-hidden rounded-xl border border-white/[0.08] bg-brand-surface sm:mb-6">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="w-full flex items-center justify-between px-6 py-4 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+        className="flex w-full items-center justify-between px-4 py-4 text-left [--storefront-focus-offset:-4px] sm:px-6"
       >
         <span className="text-sm font-medium text-white">Advanced options</span>
-        <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <ChevronDown className={`w-4 h-4 text-storefront-muted transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
 
       <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-        <div className="overflow-hidden">
-          <div className="px-6 pb-6 pt-1 space-y-5 border-t border-white/[0.06]">
+        <div inert={!open} className="overflow-hidden">
+          <div className="space-y-5 px-4 pb-4 pt-1 sm:px-6 sm:pb-6 border-t border-white/[0.06]">
             <ToggleRow
               label="News Trading"
               helpText="Trade through high-impact news events"
@@ -601,33 +603,33 @@ function PriceBreakdown({ pricing }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex items-center gap-1 text-xs text-gray-500 hover:text-gray-300 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 rounded"
+        className="flex items-center gap-1 text-xs text-storefront-muted hover:text-gray-300 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-white/40 rounded"
       >
         Price breakdown
         <ChevronDown className={`w-3 h-3 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
       </button>
 
       <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
-        <div className="overflow-hidden">
+        <div inert={!open} className="overflow-hidden">
           <div className="mt-3 space-y-2 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-gray-500">Base Challenge</span>
+              <span className="text-storefront-muted">Base Challenge</span>
               <span className="text-gray-300 font-mono">{formatUSD(pricing.basePrice)}</span>
             </div>
             {customizationLabel && (
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Custom Conditions</span>
+                <span className="text-storefront-muted">Custom Conditions</span>
                 <span className="text-gray-300 font-mono">{customizationLabel}</span>
               </div>
             )}
             {pricing.promotionDiscount > 0 && (
               <div className="flex items-center justify-between">
-                <span className="text-gray-500">Promotion</span>
+                <span className="text-storefront-muted">Promotion</span>
                 <span className="text-gray-300 font-mono">-{formatUSD(pricing.promotionDiscount)}</span>
               </div>
             )}
             <div className="flex items-center justify-between pt-2 border-t border-white/[0.06]">
-              <span className="text-gray-400">Total</span>
+              <span className="text-storefront-secondary">Total</span>
               <span className="text-white font-mono">{formatUSD(pricing.finalPrice)}</span>
             </div>
           </div>
@@ -646,7 +648,7 @@ function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid
   const isFreeTrial = actionLabel === 'Start Free Trial';
 
   return (
-    <aside className="h-fit rounded-xl border border-white/[0.08] bg-brand-surface p-6 shadow-2xl shadow-black lg:sticky lg:top-8">
+    <aside className="h-fit rounded-xl border border-white/[0.08] bg-brand-surface p-4 shadow-2xl shadow-black sm:p-6 lg:sticky lg:top-20">
       <h2 className="text-sm font-medium text-white mb-5">Your Challenge</h2>
 
       <div className="flex items-baseline justify-between mb-1">
@@ -655,7 +657,7 @@ function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid
           {stepLabel}
         </span>
       </div>
-      <p className="text-xs text-gray-500 mb-5">Account</p>
+      <p className="text-xs text-storefront-muted mb-5">Account</p>
 
       <ul className="space-y-2.5 mb-6">
         {step === STEP_TYPES.ONE_STEP ? (
@@ -680,7 +682,7 @@ function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid
         <div className="text-4xl font-semibold leading-none tabular-nums tracking-tight text-white sm:text-5xl">
           {isFreeTrial ? "Free" : pricing ? formatUSD(pricing.finalPrice) : "—"}
         </div>
-        <div className="mt-1.5 text-xs text-zinc-400">
+        <div className="mt-1.5 text-xs text-storefront-secondary">
           {isFreeTrial ? "No payment required" : "One-time fee"}
         </div>
       </div>
@@ -719,7 +721,7 @@ function ChallengeSummary({ step, accountSize, rules, advanced, pricing, isValid
 function SummaryLine({ label, value }) {
   return (
     <li className="flex items-center justify-between text-sm">
-      <span className="text-gray-500">{label}</span>
+      <span className="text-storefront-muted">{label}</span>
       <span className="text-gray-200 font-mono">{value}</span>
     </li>
   );
@@ -965,7 +967,7 @@ export default function BuildChallenge({
 };
 
   return (
-    <div className="relative min-h-screen bg-[#05060A] text-white font-sans selection:bg-white/20 selection:text-white">
+    <div className="relative bg-brand-canvas text-white font-sans selection:bg-white/20 selection:text-white">
       <div
         className="absolute inset-0 z-0 opacity-40 pointer-events-none"
         style={{
@@ -979,8 +981,8 @@ export default function BuildChallenge({
         }}
       />
 
-      <div className="relative z-10 mx-auto max-w-5xl px-4 pb-10 pt-10 sm:px-6 sm:pb-24 sm:pt-24">
-        <div ref={builderRoot}><ChallengeHeader onBack={onBack} instantAvailable={instantAvailable} /></div>
+      <div className="storefront-container storefront-section relative z-10">
+        <div ref={builderRoot}><ChallengeHeader onBack={onBack} instantAvailable={instantAvailable} embedded={followInstantLinks} /></div>
         <div ref={selectorRef} className="scroll-mt-20">
           {instantAvailable && <ProductCategorySelector />}
           <PathSelector
@@ -997,7 +999,7 @@ export default function BuildChallenge({
             Institutional offer selected. Sign in at checkout to confirm eligibility and see your price.
           </p>}
           <AccountSizeSelector step={step} value={accountSize} onChange={handleAccountSizeChange} />
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 items-start">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-6">
             <div>
               <RuleConfigurator step={step} rules={rules} onRuleChange={handleRuleChange} fieldErrors={fieldErrors} />
               <AdvancedOptions advanced={advanced} onAdvancedChange={handleAdvancedChange} />
@@ -1021,7 +1023,7 @@ export default function BuildChallenge({
             </div>
           </div>
 
-          <div className="mt-6 lg:hidden">
+          <div className="mt-4 lg:hidden">
             <ChallengeSummary
               step={step}
               accountSize={accountSize}

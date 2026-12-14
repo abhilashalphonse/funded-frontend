@@ -4,7 +4,7 @@ import AcgJourney from './AcgJourney';
 
 const Hero = ({ onGetStarted = () => {}, onFreeTrial = () => {}, onSeeHowItWorks = () => {} }) => {
   return (
-    <div id="top" className="relative min-h-screen overflow-hidden bg-[#05060A] pb-14 pt-16 font-sans text-white selection:bg-white/20 selection:text-white">
+    <div id="top" className="storefront-anchor relative overflow-hidden bg-brand-canvas pb-12 pt-9 font-sans text-white selection:bg-white/20 selection:text-white sm:pb-16 sm:pt-14">
 
       {/* --- BACKGROUND EFFECTS (Strictly Monochromatic) --- */}
       <div
@@ -22,29 +22,29 @@ const Hero = ({ onGetStarted = () => {}, onFreeTrial = () => {}, onSeeHowItWorks
       <div className="pointer-events-none absolute left-1/2 top-[-15%] z-0 h-[400px] w-[800px] -translate-x-1/2 rounded-full bg-white/[0.04] blur-[100px]" />
 
       {/* --- TOP OF FUNNEL --- */}
-      <div className="relative z-10 mx-auto mt-5 flex w-full max-w-[1000px] flex-col items-center px-5 text-center sm:mt-9 sm:px-6">
+      <div className="storefront-container relative z-10 flex flex-col items-center text-center">
 
-        <div className="animate-fade-in-up mb-7 inline-flex min-h-9 items-center gap-2 rounded-full border border-white/[0.08] bg-[#0A0C12] px-3.5 py-1.5 text-[11px] font-medium text-zinc-400">
+        <div className="motion-safe:animate-fade-in-up mb-7 inline-flex min-h-9 items-center gap-2 rounded-full border border-white/[0.08] bg-[#0A0C12] px-3.5 py-1.5 text-[11px] font-medium text-storefront-secondary">
           <span className="size-1.5 rounded-full bg-white/80" />
           <span>Free trial available</span>
-          <span className="text-white/20">·</span>
-          <span className="text-zinc-500">No payment required</span>
+          <span className="text-storefront-muted" aria-hidden="true">·</span>
+          <span className="text-storefront-muted">No payment required</span>
         </div>
 
-        <h1 className="animate-fade-in-up [animation-delay:100ms] text-[2.45rem] font-medium leading-[1.02] tracking-[-0.055em] sm:text-7xl">
+        <h1 className="motion-safe:animate-fade-in-up [animation-delay:100ms] text-[2.45rem] font-medium leading-[1.02] tracking-[-0.055em] sm:text-7xl">
           <span className="text-white">Prove your edge.</span>
           <br />
-          <span className="bg-gradient-to-r from-gray-400 to-gray-600 bg-clip-text text-transparent">
+          <span className="text-storefront-heading">
             Get funded.
           </span>
         </h1>
 
-        <p className="animate-fade-in-up [animation-delay:200ms] mx-auto mt-6 max-w-xl text-[15px] font-light leading-7 text-zinc-400 sm:text-lg sm:leading-relaxed">
+        <p className="motion-safe:animate-fade-in-up [animation-delay:200ms] mx-auto mt-6 max-w-xl text-[15px] font-light leading-7 text-storefront-secondary sm:text-lg sm:leading-relaxed">
           Trade up to <span className="font-medium text-zinc-200">$200,000</span> in simulated funded capital.
           Follow clear risk rules and earn rewards when you perform.
         </p>
 
-        <div className="animate-fade-in-up [animation-delay:300ms] mt-8 flex w-full max-w-sm flex-col gap-2.5 sm:max-w-none sm:flex-row sm:justify-center sm:gap-3">
+        <div className="motion-safe:animate-fade-in-up [animation-delay:300ms] mt-8 flex w-full max-w-sm flex-col gap-2.5 sm:max-w-none sm:flex-row sm:justify-center sm:gap-3">
           <button
             type="button"
             onClick={onGetStarted}
@@ -57,21 +57,21 @@ const Hero = ({ onGetStarted = () => {}, onFreeTrial = () => {}, onSeeHowItWorks
           <button
             type="button"
             onClick={onFreeTrial}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-white/[0.1] bg-white/[0.025] px-6 text-[14px] font-semibold text-zinc-200 transition hover:border-white/[0.16] hover:bg-white/[0.05] hover:text-white active:scale-[0.99] sm:w-auto"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-storefront-control bg-white/[0.025] px-6 text-[14px] font-semibold text-zinc-200 transition hover:border-storefront-secondary hover:bg-white/[0.05] hover:text-white active:scale-[0.99] sm:w-auto"
           >
             Try Free Trial
-            <ArrowRight className="size-4 text-zinc-500" strokeWidth={1.8} />
+            <ArrowRight className="size-4 text-storefront-muted" strokeWidth={1.8} />
           </button>
         </div>
 
-        <div className="animate-fade-in-up [animation-delay:380ms] mt-4 flex flex-col items-center gap-2.5">
-          <p className="text-[10px] leading-4 text-zinc-600 sm:text-[11px]">
-            Clear risk rules <span className="mx-1.5 text-white/15">·</span> Unlimited trading period <span className="mx-1.5 text-white/15">·</span> ACG Trader included
+        <div className="motion-safe:animate-fade-in-up [animation-delay:380ms] mt-4 flex flex-col items-center gap-2.5">
+          <p className="text-[10px] leading-4 text-storefront-muted sm:text-[11px]">
+            Clear risk rules <span className="mx-1.5 text-storefront-muted" aria-hidden="true">·</span> Unlimited trading period <span className="mx-1.5 text-storefront-muted" aria-hidden="true">·</span> ACG Trader included
           </p>
           <button
             type="button"
             onClick={onSeeHowItWorks}
-            className="inline-flex min-h-9 items-center gap-1.5 px-2 text-[11px] font-medium text-zinc-500 transition hover:text-zinc-200"
+            className="inline-flex min-h-9 items-center gap-1.5 px-2 text-[11px] font-medium text-storefront-muted transition hover:text-zinc-200"
           >
             See how it works
             <ArrowRight className="size-3.5" strokeWidth={1.7} />
@@ -80,20 +80,10 @@ const Hero = ({ onGetStarted = () => {}, onFreeTrial = () => {}, onSeeHowItWorks
       </div>
 
       {/* --- PROOF / JOURNEY BRIDGE --- */}
-      <div className="relative z-10 mx-auto mt-20 w-full max-w-5xl px-4 animate-fade-in-up [animation-delay:500ms] sm:mt-24 sm:px-6">
+      <div className="storefront-container relative z-10 mt-12 motion-safe:animate-fade-in-up [animation-delay:300ms] sm:mt-16">
         <AcgJourney />
       </div>
 
-      <style dangerouslySetInnerHTML={{__html: `
-        @keyframes fade-in-up {
-          0% { opacity: 0; transform: translateY(15px); }
-          100% { opacity: 1; transform: translateY(0); }
-        }
-        .animate-fade-in-up {
-          animation: fade-in-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-          opacity: 0;
-        }
-      `}} />
     </div>
   );
 };

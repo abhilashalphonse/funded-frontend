@@ -21,7 +21,7 @@ const dollars = new Intl.NumberFormat('en-US', {
 });
 
 const quantityLabels = ['1st account', '2nd account', '3rd account'];
-const stepButtonClass = 'grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-zinc-200 transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand-action aria-disabled:cursor-default aria-disabled:text-zinc-600 aria-disabled:hover:bg-transparent';
+const stepButtonClass = 'grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg text-zinc-200 transition-colors hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-offset-[-3px] focus-visible:outline-brand-action aria-disabled:cursor-default aria-disabled:text-storefront-muted aria-disabled:hover:bg-transparent';
 const liveCheckoutEnabled = import.meta.env.VITE_INSTANT_LIVE_ENABLED === 'true';
 const singleStage = !liveCheckoutEnabled && instantCheckoutEnabled && import.meta.env.VITE_INSTANT_STAGING_SINGLE_LAUNCH === 'true' && import.meta.env.VITE_INSTANT_STAGING_FULL_V5 !== 'true';
 const offerCatalogUrl = (import.meta.env.VITE_API_URL || '') + '/api/instant/catalog';
@@ -60,7 +60,7 @@ function AccountSizeOptions({ selected, onSelect, prices, active }) {
     <fieldset className="min-w-0">
       <legend className="mb-3 flex w-full items-center justify-between gap-2 text-xs font-semibold tracking-wider text-zinc-100 sm:mb-4 sm:text-sm">
         <span>ACCOUNT SIZE</span>
-        {!singleStage && <span aria-hidden="true" className="flex items-center gap-0.5 text-xs font-normal tracking-normal text-zinc-400 sm:hidden">
+        {!singleStage && <span aria-hidden="true" className="flex items-center gap-0.5 text-xs font-normal tracking-normal text-storefront-secondary sm:hidden">
           Swipe for more <ChevronRight className="size-3" />
         </span>}
       </legend>
@@ -80,14 +80,14 @@ function AccountSizeOptions({ selected, onSelect, prices, active }) {
                 onChange={() => onSelect(allocation)}
                 className="peer sr-only"
               />
-              <span className="flex h-full flex-col rounded-2xl border border-white/[0.08] bg-white/[0.02] px-3 py-3 tabular-nums transition-colors hover:bg-white/[0.04] peer-checked:border-brand-action peer-checked:bg-brand-action/[0.08] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-3px] peer-focus-visible:outline-white/70 sm:border-transparent sm:bg-transparent lg:px-5 lg:py-4">
+              <span className="flex h-full flex-col rounded-2xl border border-storefront-control bg-white/[0.02] px-3 py-3 tabular-nums transition-colors hover:bg-white/[0.04] peer-checked:border-brand-action peer-checked:bg-brand-action/[0.08] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-[-3px] peer-focus-visible:outline-white lg:px-4 lg:py-4">
                 <span className="text-[10px] font-semibold leading-4 text-brand-action lg:text-sm">{discount > 0 ? discount + '% OFF' : 'LAUNCH PRICE'}</span>
                 <span className="mt-1.5 text-xl font-semibold leading-tight tracking-tight sm:text-2xl lg:mt-2 lg:text-3xl">{'$' + allocation / 1_000 + 'K'}</span>
                 <span id={'instant-tier-price-' + allocation} className="mt-1 flex flex-col">
                   <span className="text-sm font-semibold text-zinc-100 lg:text-lg">
                     <span className="sr-only">Launch price </span>{dollars.format(priceCents / 100)}
                   </span>
-                  {discount > 0 && <span className="text-xs text-zinc-400 lg:text-sm">
+                  {discount > 0 && <span className="text-xs text-storefront-secondary lg:text-sm">
                     <span className="sr-only">Standard price </span><s>{dollars.format(standardFeeCents / 100)}</s>
                   </span>}
                 </span>
@@ -144,7 +144,7 @@ function InstantRules({ quote, children }) {
 
   return (
     <div className="mt-5 sm:mt-7">
-      <div role="tablist" aria-label="Instant account rules and rewards" className="grid grid-cols-2 gap-0.5 rounded-full border border-white/[0.14] bg-white/[0.02] p-0.5">
+      <div role="tablist" aria-label="Instant account rules and rewards" className="grid grid-cols-2 gap-0.5 rounded-full border border-storefront-control bg-white/[0.02] p-0.5">
         {ruleTabs.map(({ id, label }, index) => (
           <button
             key={id}
@@ -176,7 +176,7 @@ function InstantRules({ quote, children }) {
           <dl className="divide-y divide-white/[0.05] text-xs leading-5 sm:text-sm">
             {rows[index].map(({ label, value }) => (
               <div key={label} className="flex items-baseline justify-between gap-3 py-1.5 lg:py-2">
-                <dt className="font-medium text-zinc-400">{label}</dt>
+                <dt className="font-medium text-storefront-secondary">{label}</dt>
                 <dd className="text-right font-medium text-zinc-100">{value}</dd>
               </div>
             ))}
@@ -193,7 +193,7 @@ function QuantityBreakdown({ count, prices, onSelect }) {
     <div>
       <div className="flex items-center justify-between gap-2">
         <p id="instant-quantity-label" className="text-xs font-semibold tracking-wider text-zinc-100 sm:text-sm">QUANTITY</p>
-        <div role="group" aria-label="Change account quantity" className="flex items-center rounded-xl border border-white/[0.12] bg-black/[0.12]">
+        <div role="group" aria-label="Change account quantity" className="flex items-center rounded-xl border border-storefront-control bg-black/[0.12]">
           <button type="button" aria-label="Remove one account" aria-disabled={count <= 1} onClick={() => onSelect(Math.max(1, count - 1))} className={stepButtonClass}>
             <Minus aria-hidden="true" size={15} />
           </button>
@@ -215,9 +215,9 @@ function QuantityBreakdown({ count, prices, onSelect }) {
                 onClick={() => onSelect(index + 1)}
                 className={'flex min-h-11 w-full cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm font-medium transition-colors hover:border-brand-action/50 focus-visible:outline-2 focus-visible:outline-brand-action sm:gap-3 lg:min-h-12 ' + (included
                   ? 'border-brand-action/25 bg-brand-action/[0.07] text-zinc-100'
-                  : 'border-white/[0.08] bg-white/[0.02] text-zinc-400')}
+                  : 'border-white/[0.08] bg-white/[0.02] text-storefront-secondary')}
               >
-                <span className={`grid size-4 shrink-0 place-items-center rounded-full border ${included ? 'border-brand-action bg-brand-action text-brand-canvas' : 'border-zinc-500/60'}`} aria-hidden="true">
+                <span className={`grid size-4 shrink-0 place-items-center rounded-full border ${included ? 'border-brand-action bg-brand-action text-brand-canvas' : 'border-storefront-control'}`} aria-hidden="true">
                   {included && <Check size={11} strokeWidth={3} />}
                 </span>
                 <span>{label}</span>
@@ -228,7 +228,7 @@ function QuantityBreakdown({ count, prices, onSelect }) {
                       {discountPercent}% OFF
                     </span>
                   )}
-                  <span className="min-w-14 text-right font-semibold tabular-nums lg:min-w-20">{dollars.format(priceCents / 100)}</span>
+                  <span className="min-w-12 text-right font-semibold tabular-nums lg:min-w-20">{dollars.format(priceCents / 100)}</span>
                 </span>
               </button>
             </li>
@@ -277,11 +277,11 @@ export default function InstantAccountsSection({ onCheckout, resumeAllocation, o
     <section
       id="instant-accounts"
       aria-labelledby="instant-selection-heading"
-      className="scroll-mt-14 text-white"
+      className="storefront-anchor text-white"
     >
       <div
         data-instant-configurator
-        className="rounded-3xl border border-white/[0.08] bg-[linear-gradient(135deg,#181a20_0%,#101116_46%,#0d0e13_100%)] p-4 shadow-2xl shadow-black/30 sm:p-7 lg:p-10"
+        className="rounded-3xl border border-white/[0.08] bg-[linear-gradient(135deg,#181a20_0%,#101116_46%,#0d0e13_100%)] p-3.5 shadow-2xl shadow-black/30 sm:p-6 lg:p-8"
       >
         <AccountSizeOptions selected={allocation} onSelect={setAllocation} prices={approvedPrices} active={active} />
 
@@ -298,7 +298,7 @@ export default function InstantAccountsSection({ onCheckout, resumeAllocation, o
                 <dt className="text-sm font-semibold text-zinc-300 sm:text-base">Avg. Reward</dt>
                 <dd className="tabular-nums">
                   <span className="text-base font-semibold text-brand-action sm:text-lg">{avgReward}</span>
-                  <span className="ml-1.5 text-xs text-zinc-400 sm:text-sm">{hasExtras ? `across ${accountCount} accounts` : 'per account'}</span>
+                  <span className="ml-1.5 text-xs text-storefront-secondary sm:text-sm">{hasExtras ? `across ${accountCount} accounts` : 'per account'}</span>
                 </dd>
               </div>
             </dl>
@@ -308,15 +308,15 @@ export default function InstantAccountsSection({ onCheckout, resumeAllocation, o
             {!singleStage && <QuantityBreakdown count={accountCount} prices={quote.quantityPrices} onSelect={setAccountCount} />}
             <div aria-live="polite" aria-atomic="true" className={`rounded-xl border border-brand-action/20 bg-brand-action/[0.045] p-3.5 sm:p-4 ${singleStage ? '' : 'mt-4'}`}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs sm:text-sm">
-                <span className="text-zinc-400">Total starting allocation</span>
+                <span className="text-storefront-secondary">Total starting allocation</span>
                 <span className="font-semibold tabular-nums text-zinc-100">{combined}</span>
               </div>
-              {hasExtras && <p className="mt-1 text-xs text-zinc-400">{accountCount} independent accounts</p>}
+              {hasExtras && <p className="mt-1 text-xs text-storefront-secondary">{accountCount} independent accounts</p>}
               <div className="mt-3 border-t border-white/10 pt-3">
-                <p className="text-xs text-zinc-400">One-time total</p>
+                <p className="text-xs text-storefront-secondary">One-time total</p>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
                   <strong className="text-4xl font-semibold leading-none tabular-nums tracking-tight sm:text-5xl">{promoPrice}</strong>
-                  {quote.savingsCents > 0 && <s className="text-sm font-medium tabular-nums text-zinc-400">{standardPrice}</s>}
+                  {quote.savingsCents > 0 && <s className="text-sm font-medium tabular-nums text-storefront-secondary">{standardPrice}</s>}
                   {quote.savingsCents > 0 && <span className="ml-auto text-sm font-semibold tabular-nums text-emerald-300">Save {savings}</span>}
                 </div>
               </div>

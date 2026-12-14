@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import Hero from './Hero';
 import TrustSection from './TrustSection';
 import HowItWorksSection from './HowItWorks';
@@ -11,7 +11,8 @@ import FreeTrialSection from './FreeTrialSection';
 import { captureAttribution, trackEvent } from '../../utils/analytics.js';
 
 function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTrial, instant, partnersEnabled = false,
-  partnerReferral, initialChallenge, referralPreference }) {
+  partnerReferral, initialChallenge, referralPreference, onSupportTarget }) {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   useEffect(() => {
     captureAttribution();
     void trackEvent("landing_view");
@@ -37,29 +38,36 @@ function Homepage({ onSignIn, onDashboard, onGetStarted, onSelectPlan, onFreeTri
   };
 
   return (
-    <>
+    <div className="funded-landing bg-brand-canvas text-white">
       <Navbar
         onSignIn={onSignIn}
         onDashboard={onDashboard}
         onGetStarted={() => startChallenge("navbar")}
         showInstantAccounts={Boolean(instant)}
         partnersEnabled={partnersEnabled}
+        onSupportTarget={onSupportTarget}
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
       />
-      <Hero onGetStarted={() => startChallenge("hero")} onFreeTrial={() => startTrial("hero_badge")} onSeeHowItWorks={scrollToHowItWorks} />
-      <TrustSection />
-      <div id="challenges">
-        <BuildChallenge onSelectPlan={onSelectPlan} instant={instant} followInstantLinks partnerReferral={partnerReferral}
-          initialStep={initialChallenge} referralPreference={referralPreference} />
+      <main inert={mobileMenuOpen}>
+        <Hero onGetStarted={() => startChallenge("hero")} onFreeTrial={() => startTrial("hero_badge")} onSeeHowItWorks={scrollToHowItWorks} />
+        <TrustSection />
+        <div id="challenges" className="storefront-anchor">
+          <BuildChallenge onSelectPlan={onSelectPlan} instant={instant} followInstantLinks partnerReferral={partnerReferral}
+            initialStep={initialChallenge} referralPreference={referralPreference} />
+        </div>
+        <HowItWorksSection onGetFunded={() => startChallenge("how_it_works")} onLearnMore={scrollToChallenges} />
+        <FreeTrialSection
+          onStartTrial={() => startTrial("landing_free_trial_section")}
+          onViewChallenges={scrollToChallenges}
+        />
+        <Proof />
+        <Support />
+      </main>
+      <div inert={mobileMenuOpen}>
+        <Footer showInstantAccounts={Boolean(instant)} />
       </div>
-      <HowItWorksSection onGetFunded={() => startChallenge("how_it_works")} onLearnMore={scrollToChallenges} />
-      <FreeTrialSection
-        onStartTrial={() => startTrial("landing_free_trial_section")}
-        onViewChallenges={scrollToChallenges}
-      />
-      <Proof />
-      <Support />
-      <Footer showInstantAccounts={Boolean(instant)} />
-    </>
+    </div>
   );
 }
 

@@ -101,8 +101,8 @@ function Dot({ step, index, isInView }) {
           step.active
             ? 'border-white'
             : step.done
-              ? 'border-white/40'
-              : 'border-white/20'
+              ? 'border-storefront-icon'
+              : 'border-storefront-control'
         }`}
       >
         {step.done || step.active ? (
@@ -140,7 +140,7 @@ function TimelineConnector({ index, isInView }) {
   return (
     <div className="flex-1 h-px bg-white/10 ml-3 overflow-hidden">
       <motion.div
-        className="h-full bg-white/35 origin-left"
+        className="h-full bg-storefront-icon origin-left"
         initial={{ scaleX: 0 }}
         animate={isInView ? { scaleX: 1 } : {}}
         transition={{
@@ -244,11 +244,11 @@ const AcgJourney = () => {
             A funded trader's journey
           </h2>
 
-          <div className="flex items-center gap-2 text-sm text-gray-500">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-storefront-muted">
             <span>Case study</span>
-            <span className="text-gray-700">/</span>
+            <span className="text-storefront-muted" aria-hidden="true">/</span>
             <span>Jul 4 – Jul 21</span>
-            <span className="text-gray-700">/</span>
+            <span className="text-storefront-muted" aria-hidden="true">/</span>
             <span>$100K 2-Step Challenge</span>
           </div>
         </motion.div>
@@ -272,9 +272,9 @@ const AcgJourney = () => {
             delay: 0.2,
             ease,
           }}
-          className="bg-[#0A0C12] border border-white/10 rounded-lg px-4 py-3.5 w-full max-w-sm overflow-hidden"
+          className="bg-brand-surface border border-white/10 rounded-lg px-4 py-3.5 w-full max-w-sm min-w-0 overflow-hidden"
         >
-          <div className="flex items-center gap-1.5 mb-2.5 text-xs text-gray-500">
+          <div className="flex items-center gap-1.5 mb-2.5 text-xs text-storefront-muted">
             <Activity className="w-3 h-3 text-white/70" />
             <span>Recent activity</span>
           </div>
@@ -303,11 +303,11 @@ const AcgJourney = () => {
                   }}
                   className="flex items-center justify-between gap-3 h-[26px] text-xs shrink-0"
                 >
-                  <span className="text-gray-400 truncate">
+                  <span className="text-storefront-secondary truncate">
                     {item.text}
                   </span>
 
-                  <span className="text-gray-600 shrink-0">
+                  <span className="text-storefront-muted shrink-0">
                     {item.time}
                   </span>
                 </motion.div>
@@ -339,7 +339,7 @@ const AcgJourney = () => {
             delay: 0.15,
             ease,
           }}
-          className="flex-1 bg-[#0A0C12] border border-white/10 rounded-lg p-6 sm:p-8"
+          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-brand-surface p-4 sm:p-6"
         >
 
           {/* Desktop */}
@@ -381,7 +381,7 @@ const AcgJourney = () => {
                     className={`ml-2.5 text-xs shrink-0 ${
                       step.active
                         ? 'text-white'
-                        : 'text-gray-500'
+                        : 'text-storefront-muted'
                     }`}
                   >
                     {step.date}
@@ -419,7 +419,7 @@ const AcgJourney = () => {
                   {step.label}
 
                   {step.sub && (
-                    <span className="block text-xs text-gray-600 mt-0.5">
+                    <span className="block text-xs text-storefront-muted mt-0.5">
                       {step.sub}
                     </span>
                   )}
@@ -455,7 +455,7 @@ const AcgJourney = () => {
                     {step.value}
                   </div>
 
-                  <div className="text-xs text-gray-500 mt-1">
+                  <div className="text-xs text-storefront-muted mt-1">
                     {step.meta}
                   </div>
                 </motion.div>
@@ -493,13 +493,13 @@ const AcgJourney = () => {
                   isInView={shouldAnimate || reduceMotion}
                 />
 
-                <div className="flex-1 flex items-center justify-between gap-4">
+                <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
                   <div>
                     <h4 className="text-sm text-gray-300">
                       {step.label}
                     </h4>
 
-                    <div className="text-xs text-gray-600 mt-0.5">
+                    <div className="text-xs text-storefront-muted mt-0.5">
                       {step.sub || step.date}
                     </div>
                   </div>
@@ -509,7 +509,7 @@ const AcgJourney = () => {
                       {step.value}
                     </div>
 
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-storefront-muted">
                       {step.meta}
                     </div>
                   </div>
@@ -540,7 +540,7 @@ const AcgJourney = () => {
             delay: 0.35,
             ease,
           }}
-          className="w-full lg:w-[300px] rounded-lg bg-[#0A0C12] border border-white/10 p-7 flex flex-col justify-center items-center text-center"
+          className="w-full lg:w-[300px] rounded-lg bg-brand-surface border border-white/10 p-4 sm:p-6 flex flex-col justify-center items-center text-center"
         >
 
           <motion.div
@@ -558,7 +558,7 @@ const AcgJourney = () => {
               duration: 0.45,
               ease,
             }}
-            className="inline-flex items-center gap-1.5 text-gray-500 text-xs mb-7"
+            className="inline-flex items-center gap-1.5 text-storefront-muted text-xs mb-7"
           >
             <TrendingUp className="w-3.5 h-3.5" />
             <span>first payout and counting</span>
@@ -586,7 +586,7 @@ const AcgJourney = () => {
             className="text-5xl font-medium text-white tracking-tight mb-2 leading-none tabular-nums"
           >
             {reduceMotion ? '1,247.99' : <AnimatedNumber isInView={isInView} />}
-            <span className="text-gray-600">%</span>
+            <span className="text-storefront-muted">%</span>
           </motion.div>
 
           <motion.p
@@ -600,7 +600,7 @@ const AcgJourney = () => {
               delay: 0.8,
               duration: 0.4,
             }}
-            className="text-xs text-gray-600 leading-relaxed mb-6"
+            className="text-xs text-storefront-muted leading-relaxed mb-6"
           >
             Return on evaluation fee
             <br />
@@ -626,12 +626,12 @@ const AcgJourney = () => {
               duration: 0.5,
               ease,
             }}
-            className="flex items-center justify-center gap-2.5 text-gray-500 text-sm mb-6 px-3 py-1.5 rounded-md border border-white/10"
+            className="flex items-center justify-center gap-2.5 text-storefront-muted text-sm mb-6 px-3 py-1.5 rounded-md border border-white/10"
           >
             <span>$449</span>
 
             <div className="relative flex items-center justify-center">
-              <ArrowRightCircle className="w-3.5 h-3.5 text-gray-600" />
+              <ArrowRightCircle className="w-3.5 h-3.5 text-storefront-muted" />
 
               {isInView && !reduceMotion && (
                 <motion.div
@@ -707,7 +707,7 @@ const AcgJourney = () => {
                     scale: 0.985,
                   }
             }
-            className="w-full h-10 rounded-md bg-white text-[#05060A] font-medium text-sm hover:bg-gray-200 transition-colors flex items-center justify-center gap-1.5"
+            className="w-full min-h-11 rounded-md bg-white text-[#05060A] font-medium text-sm hover:bg-gray-200 transition-colors flex items-center justify-center gap-1.5"
           >
             Start Your Challenge
 
@@ -745,7 +745,7 @@ const AcgJourney = () => {
               delay: 1.25,
               duration: 0.4,
             }}
-            className="flex items-center gap-1.5 text-[11px] text-gray-600 mt-4"
+            className="flex items-center gap-1.5 text-[11px] text-storefront-muted mt-4"
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Results reflect one trader's account</span>

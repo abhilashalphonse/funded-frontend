@@ -49,14 +49,14 @@ export default function PurchasePaymentMethods({ upiAvailable, checkUpiAtCheckou
   const methods = upiAvailable ? [...upiApps, 'USDT'] : ['USDT'];
   return (
     <p aria-label="Payment methods" className="mt-3 flex flex-wrap items-baseline justify-center gap-x-1.5 gap-y-0.5 text-xs leading-5 text-zinc-400">
-      <span className="text-zinc-500">Pay with</span>
+      <span className="text-storefront-muted">Pay with</span>
       {methods.map(method => (
         <Fragment key={method}>
-          <span aria-hidden="true" className="text-zinc-600">·</span>
+          <span aria-hidden="true" className="text-storefront-muted">·</span>
           <span>{method}</span>
         </Fragment>
       ))}
-      {checkUpiAtCheckout && <span className="basis-full text-center text-zinc-500">UPI availability confirmed at checkout</span>}
+      {checkUpiAtCheckout && <span className="basis-full text-center text-storefront-muted">UPI availability confirmed at checkout</span>}
     </p>
   );
 }

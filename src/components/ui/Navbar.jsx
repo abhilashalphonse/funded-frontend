@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Menu, X, LayoutDashboard, LogOut, ChevronRight, UserRound } from 'lucide-react';
 import logo from '../../assets/ACG.png';
 import { useAuth } from '../../AuthContext.jsx';
@@ -9,9 +9,13 @@ export default function Navbar({
   onGetStarted = () => {},
   showInstantAccounts = false,
   partnersEnabled = false,
+  onSupportTarget,
+  mobileMenuOpen,
+  setMobileMenuOpen,
 }) {
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const toggleRef = useRef(null);
+  const firstLinkRef = useRef(null);
+  const focusMenuOnOpen = useRef(false);
   const { user, signOut } = useAuth();
   const links = [
     { label: 'Challenges', href: '#challenges' },
@@ -23,21 +27,30 @@ export default function Navbar({
   ];
 
   useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 20);
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  useEffect(() => {
     if (!mobileMenuOpen) return undefined;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    if (focusMenuOnOpen.current) firstLinkRef.current?.focus();
+    focusMenuOnOpen.current = false;
+    const desktop = window.matchMedia('(min-width: 48rem)');
+    const closeOnDesktop = ({ matches }) => {
+      if (matches) setMobileMenuOpen(false);
+    };
+    const closeOnEscape = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      setMobileMenuOpen(false);
+      toggleRef.current?.focus();
+    };
+    desktop.addEventListener('change', closeOnDesktop);
+    window.addEventListener('keydown', closeOnEscape);
 
     return () => {
       document.body.style.overflow = previousOverflow;
+      desktop.removeEventListener('change', closeOnDesktop);
+      window.removeEventListener('keydown', closeOnEscape);
     };
-  }, [mobileMenuOpen]);
+  }, [mobileMenuOpen, setMobileMenuOpen]);
 
   const closeAndRun = (action) => {
     setMobileMenuOpen(false);
@@ -50,95 +63,103 @@ export default function Navbar({
   };
 
   return (
-    <nav className={`fixed top-0 w-full z-50 transition-all duration-300 ease-in-out ${mobileMenuOpen ? 'bg-[#05060A] border-b border-white/[0.08]' : isScrolled ? 'bg-[#05060A]/70 backdrop-blur-xl border-b border-white/[0.08]' : 'bg-transparent border-transparent'}`}>
-      <div className="max-w-[1224px] mx-auto px-6 h-14 flex items-center justify-between">
+    <nav aria-label="Primary navigation" className="sticky top-0 z-50 w-full border-b border-white/[0.08] bg-brand-canvas">
+      <div className="storefront-container flex h-14 items-center justify-between gap-3">
         <a href="#top" className="flex items-center gap-2 cursor-pointer group" aria-label="ACG Funded home">
           <img src={logo} width={80} alt="ACG Funded" />
         </a>
 
-        <div className="hidden md:flex items-center gap-3 lg:gap-6">
+        <div className="hidden items-center gap-3 whitespace-nowrap md:flex lg:gap-6">
           {links.map(({ label, href }) => (
             <a
               key={href}
               href={href}
-              className="text-[13px] font-medium text-[#888888] transition-all duration-300 hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+              className="text-[13px] font-medium text-storefront-secondary transition-colors hover:text-white"
             >
               {label}
             </a>
           ))}
         </div>
 
-        <div className="hidden md:flex items-center gap-3">
-          {user ? (
-            <>
-              <button
-                type="button"
-                onClick={onDashboard}
-                className="text-[13px] font-medium text-[#888888] hover:text-white transition-all duration-300"
-              >
-                Dashboard
-              </button>
-              <button
-                type="button"
-                onClick={handleSignOut}
-                className="text-[13px] font-medium border border-white/10 bg-white/5 text-white px-4 py-1.5 rounded-full hover:bg-white hover:text-black transition-all duration-300"
-              >
-                Sign Out
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="text-[13px] font-medium text-[#888888] hover:text-white transition-all duration-300"
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={onGetStarted}
-                className="text-[13px] font-medium border border-white/10 bg-white/5 text-white px-4 py-1.5 rounded-full hover:bg-white hover:text-black transition-all duration-300"
-              >
-                Get Started
-              </button>
-            </>
-          )}
+        <div className="flex shrink-0 items-center gap-1 md:gap-2">
+          <div className="hidden items-center gap-3 whitespace-nowrap md:flex">
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onDashboard}
+                  className="text-[13px] font-medium text-storefront-secondary transition-colors hover:text-white"
+                >
+                  Dashboard
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="rounded-full border border-storefront-control bg-white/5 px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-white hover:text-black lg:px-4"
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="text-[13px] font-medium text-storefront-secondary transition-colors hover:text-white"
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={onGetStarted}
+                  className="rounded-full border border-storefront-control bg-white/5 px-3 py-1.5 text-[13px] font-medium text-white transition-colors hover:bg-white hover:text-black lg:px-4"
+                >
+                  Get Started
+                </button>
+              </>
+            )}
+          </div>
+          <div ref={onSupportTarget} />
+          <button
+            ref={toggleRef}
+            type="button"
+            aria-label="Toggle navigation menu"
+            aria-expanded={mobileMenuOpen}
+            aria-controls={mobileMenuOpen ? 'landing-mobile-menu' : undefined}
+            className="grid size-11 place-items-center rounded-md text-storefront-secondary transition-colors hover:bg-white/[0.06] hover:text-white md:hidden"
+            onClick={event => {
+              focusMenuOnOpen.current = !mobileMenuOpen && event.detail === 0;
+              setMobileMenuOpen(open => !open);
+            }}
+          >
+            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </div>
-
-        <button
-          type="button"
-          aria-label="Toggle navigation menu"
-          aria-expanded={mobileMenuOpen}
-          className="md:hidden flex h-11 w-11 items-center justify-center rounded-md text-white/70 hover:bg-white/[0.04] hover:text-white transition-colors"
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-        >
-          {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
       </div>
 
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-x-0 bottom-0 top-14 overflow-y-auto overscroll-contain bg-[#05060A] animate-in fade-in duration-150">
-          <div className="flex min-h-full flex-col px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-5">
+        <div id="landing-mobile-menu" className="fixed inset-x-0 bottom-0 top-14 overflow-y-auto overscroll-contain border-t border-white/[0.08] bg-brand-canvas md:hidden">
+          <div className="storefront-container flex flex-col pb-[max(env(safe-area-inset-bottom),20px)] pt-4">
             <div>
-              <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">Explore</p>
+              <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-storefront-muted">Explore</p>
               <nav aria-label="Mobile navigation" className="mt-2 divide-y divide-white/[0.06]">
-                {links.map(({ label, href }) => (
+                {links.map(({ label, href }, index) => (
                   <a
                     key={href}
+                    ref={index === 0 ? firstLinkRef : undefined}
                     href={href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex min-h-12 items-center justify-between px-1 text-[14px] font-semibold text-white transition-colors hover:text-white/65 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white"
+                    className="flex min-h-11 items-center justify-between px-1 text-[14px] font-semibold text-white transition-colors hover:text-storefront-secondary"
                   >
                     <span>{label}</span>
-                    <ChevronRight size={16} strokeWidth={1.8} className="text-white/25" />
+                    <ChevronRight size={16} strokeWidth={1.8} className="text-storefront-icon" />
                   </a>
                 ))}
               </nav>
             </div>
 
-            <div className="mt-6 border-t border-white/[0.08] pt-5">
-              <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/35">Account</p>
+            <div className="mt-4 border-t border-white/[0.08] pt-4">
+              <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-storefront-muted">Account</p>
 
               {user ? (
                 <div className="mt-2 divide-y divide-white/[0.06]">
@@ -151,12 +172,12 @@ export default function Navbar({
                       <LayoutDashboard size={17} strokeWidth={1.8} className="text-white/55" />
                       Dashboard
                     </span>
-                    <ChevronRight size={16} strokeWidth={1.8} className="text-white/25" />
+                    <ChevronRight size={16} strokeWidth={1.8} className="text-storefront-icon" />
                   </button>
                   <button
                     type="button"
                     onClick={handleSignOut}
-                    className="flex min-h-12 w-full items-center gap-3 px-1 text-left text-[13px] font-medium text-white/45 transition-colors hover:text-white/70"
+                    className="flex min-h-11 w-full items-center gap-3 px-1 text-left text-[13px] font-medium text-storefront-secondary transition-colors hover:text-white"
                   >
                     <LogOut size={16} strokeWidth={1.8} />
                     <span>Sign out</span>
@@ -172,13 +193,13 @@ export default function Navbar({
                     <UserRound size={17} strokeWidth={1.8} className="text-white/55" />
                     Sign In
                   </span>
-                  <ChevronRight size={16} strokeWidth={1.8} className="text-white/25" />
+                  <ChevronRight size={16} strokeWidth={1.8} className="text-storefront-icon" />
                 </button>
               )}
             </div>
 
             {!user && (
-              <div className="mt-auto pt-8">
+              <div className="pt-5">
                 <button
                   type="button"
                   onClick={() => closeAndRun(onGetStarted)}
@@ -186,7 +207,7 @@ export default function Navbar({
                 >
                   Start Your Challenge
                 </button>
-                <p className="mt-2 text-center text-[10px] text-white/30">Choose your account size and evaluation rules</p>
+                <p className="mt-2 text-center text-[11px] text-storefront-muted">Choose your account size and evaluation rules</p>
               </div>
             )}
           </div>

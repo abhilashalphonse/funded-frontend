@@ -19,14 +19,14 @@ const LEGAL_LINKS = [
 
 export default function Footer({ showInstantAccounts = false, homeHref = "" }) {
   return (
-    <footer className="bg-[#05060A] border-t border-white/[0.08] pt-16 pb-10">
-      <div className="max-w-[1224px] mx-auto px-6">
-        <div className="flex flex-col gap-10 md:flex-row md:items-start md:justify-between mb-14">
+    <footer className="border-t border-white/[0.08] bg-brand-canvas pb-10 pt-16 landing:pb-8 landing:pt-10 landing:sm:pt-12">
+      <div className="mx-auto max-w-[1224px] px-6 landing:storefront-container">
+        <div className="mb-14 flex flex-col gap-10 md:flex-row md:items-start md:justify-between landing:mb-8 landing:gap-7 landing:sm:mb-10">
           <div className="space-y-4">
             <a href={homeHref || "#top"} className="inline-flex items-center gap-2" aria-label={homeHref ? "ACG Funded home" : "Back to top"}>
               <img src={logo} width={80} alt="ACG Funded" />
             </a>
-            <p className="text-[#888888] text-sm max-w-[300px] leading-relaxed">
+            <p className="text-storefront-secondary text-sm max-w-[300px] leading-relaxed">
               Institutional-grade trading infrastructure. Built for clarity, speed, and precision.
             </p>
           </div>
@@ -38,7 +38,7 @@ export default function Footer({ showInstantAccounts = false, homeHref = "" }) {
                 <li>
                   <a
                     href={homeHref + "#instant-accounts"}
-                    className="text-sm text-[#888888] transition-colors duration-200 hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                    className="text-sm text-storefront-secondary transition-colors duration-200 hover:text-white focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
                   >
                     Instant Accounts
                   </a>
@@ -48,7 +48,7 @@ export default function Footer({ showInstantAccounts = false, homeHref = "" }) {
                 <li key={link.label}>
                   <a
                     href={link.href.startsWith("#") ? homeHref + link.href : link.href}
-                    className="text-sm text-[#888888] hover:text-white transition-colors duration-200"
+                    className="text-sm text-storefront-secondary hover:text-white transition-colors duration-200"
                   >
                     {link.label}
                   </a>
@@ -60,16 +60,16 @@ export default function Footer({ showInstantAccounts = false, homeHref = "" }) {
 
         <section
           aria-labelledby="footer-disclaimer-title"
-          className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-5 py-6 sm:px-7 sm:py-7"
+          className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-5 py-6 sm:px-7 sm:py-7 landing:p-4 landing:sm:p-6"
         >
           <h2
             id="footer-disclaimer-title"
-            className="text-[12px] font-semibold tracking-[-0.01em] text-[#8E8E93]"
+            className="text-[12px] font-semibold tracking-[-0.01em] text-storefront-secondary"
           >
             Disclaimer:
           </h2>
 
-          <div className="mt-4 space-y-4 text-[11px] leading-[1.7] text-[#666A73] sm:text-[12px]">
+          <div className="mt-4 space-y-4 text-[11px] leading-[1.7] text-storefront-muted sm:text-[12px]">
             <p>
               ACG Funded, operated by ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED, provides trading evaluation,
               education, technology and simulated funded-account services. Information made
@@ -113,7 +113,7 @@ export default function Footer({ showInstantAccounts = false, homeHref = "" }) {
               <li key={link.label}>
                 <a
                   href={link.href}
-                  className="text-[12px] font-medium text-[#777B84] transition-colors duration-200 hover:text-white"
+                  className="text-[12px] font-medium text-storefront-muted transition-colors duration-200 hover:text-white"
                 >
                   {link.label}
                 </a>
@@ -123,7 +123,7 @@ export default function Footer({ showInstantAccounts = false, homeHref = "" }) {
         </nav>
 
         <div className="pt-8">
-          <p className="text-[11px] text-[#565A63] max-w-2xl leading-relaxed">
+          <p className="text-[11px] text-storefront-muted max-w-2xl leading-relaxed">
             © 2026 ACG TECHNOLOGY SOLUTIONS PRIVATE LIMITED. All rights reserved.
           </p>
         </div>
