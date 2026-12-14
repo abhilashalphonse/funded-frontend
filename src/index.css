@@ -53,6 +53,11 @@
   scroll-margin-top: 4.5rem;
 }
 
+/* Keep Safari's layout viewport at the same breakpoint while the menu locks scrolling. */
+html:has(.funded-landing) {
+  scrollbar-gutter: stable;
+}
+
 .funded-landing {
   color-scheme: dark;
 }

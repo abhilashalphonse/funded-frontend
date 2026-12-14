@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [iOS]
+        platform: [macOS, iOS]
     runs-on: macos-15
     timeout-minutes: 18
     steps:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Build exact approved source with isolated API endpoints
+      - name: Build exact follow-up source with isolated API endpoints
         shell: bash
         env:
           VITE_API_URL: http://127.0.0.1:4173
@@ -32,7 +32,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/landing-qa" "$RUNNER_TEMP/landing-safari-evidence"
           cp .github/landing-safari-qa.* "$RUNNER_TEMP/landing-qa/"
-          git archive b7c63ee65f7d5ffbdbfa171a816965794be51abd | tar -xf - -C "$RUNNER_TEMP/landing-qa"
+          git archive f8ec766b3d7de48aad74894fbcaa313e125c597c | tar -xf - -C "$RUNNER_TEMP/landing-qa"
           cd "$RUNNER_TEMP/landing-qa"
           npm ci
           npm run build

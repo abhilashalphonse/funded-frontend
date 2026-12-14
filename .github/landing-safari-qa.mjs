@@ -134,7 +134,7 @@ try {
           const screenshot = await webdriver(sessionPath + '/screenshot');
           await writeFile(join(out, key + '.png'), Buffer.from(screenshot, 'base64'));
         }
-        if (!result.passed && width !== 768) failures.push(result);
+        if (!result.passed) failures.push(result);
       }
     }
     for (const width of [767, 768, 769]) {
