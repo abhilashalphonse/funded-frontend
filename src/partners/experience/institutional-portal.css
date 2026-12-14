@@ -1,212 +1,205 @@
 .px-app.institution-portal {
-  --px-black: var(--color-brand-canvas);
-  --px-surface: var(--color-brand-surface);
-  --px-border: rgb(255 255 255 / 14%);
-  --px-ink: #f5f5f6;
-  --px-muted: #a7a9b2;
-  --ip-raised: #14161d;
-  --ip-control-border: #484b55;
-  --ip-metal: #b7bac3;
+  --px-black: #0a0a0b;
+  --px-surface: #121214;
+  --px-border: #2a2a2d;
+  --px-ink: #f5f4f2;
+  --px-muted: #a7a5a3;
+  --ip-raised: #18181a;
+  --ip-metal: #d6c6ab;
+  color: var(--px-ink);
   color-scheme: dark;
   font-family: var(--font-sans, system-ui, sans-serif);
   -webkit-font-smoothing: antialiased;
 }
-.institution-portal, .institution-portal * { scrollbar-width: thin; scrollbar-color: #50525a transparent; }
-.institution-portal :focus-visible { outline: 3px solid var(--color-brand-blue); outline-offset: 3px; }
-.institution-portal .px-header { background: var(--px-black); color: var(--px-ink); border-bottom: 1px solid var(--px-border); }
-.institution-portal .px-header .px-wrap, .institution-portal .ip-main { width: min(calc(100% - 72px), 1176px); }
-.institution-portal .px-header .px-wrap { min-height: 57px; }
+
+.institution-portal, .institution-portal * { scrollbar-width: thin; scrollbar-color: #55545a transparent; }
+.institution-portal :focus-visible { outline: 2px solid #90b8ff; outline-offset: 3px; }
+.institution-portal .px-header { background: #09090a; border-bottom: 1px solid var(--px-border); }
+.institution-portal .px-header .px-wrap, .institution-portal .ip-main { width: min(1200px, calc(100% - 72px)); }
+.institution-portal .px-header .px-wrap { min-height: 60px; }
 .institution-portal .px-header img { width: 76px; }
-.institution-portal .px-header nav { gap: 18px; font-size: .79rem; font-weight: 500; }
-.institution-portal .px-header nav :is(a,button) { min-height: 44px; }
+.institution-portal .px-header nav { gap: 18px; font-size: .79rem; }
+.institution-portal .px-header nav :is(a, button) { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
 .institution-portal .px-header nav button { color: var(--px-ink); cursor: pointer; }
-.institution-portal .px-header nav button:hover { text-decoration: underline; }
-.ip-main { padding: 22px 0 64px; }
-.ip-workspace, .ip-section-stack, .ip-claim-grid, .ip-earn-grid {
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0;
-}
-.ip-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-.ip-identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.ip-identity .px-brand { font-size: 1.02rem; line-height: 1.25; letter-spacing: -.025em; overflow-wrap: anywhere; }
-.ip-identity .px-brand img { max-height: 34px; }
-.ip-role { border-left: 1px solid var(--px-border); padding-left: 11px; color: var(--px-muted); font-size: .8rem; }
-.ip-nav { display: flex; border: 1px solid var(--px-border); padding: 3px; border-radius: 100px; background: var(--ip-raised); }
-.institution-portal .ip-nav a {
-  display: flex; justify-content: center; align-items: center; gap: 8px; padding: 0 18px;
-  min-height: 40px; font-size: .84rem; font-weight: 600; border-radius: inherit; color: var(--px-muted);
-}
-.institution-portal .ip-nav a:hover { background: #242730; }
-.institution-portal .ip-nav a[aria-current] { color: var(--px-black); background: var(--px-ink); box-shadow: 0 2px 6px #0004; }
-.ip-overview { border: 1px solid var(--px-border); border-radius: 23px; overflow: hidden; background: var(--px-surface); color: white; }
-.ip-workspace-heading {
-  position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center;
-  min-height: clamp(165px, 16vw, 212px); padding: 30px clamp(22px, 3.4vw, 48px);
-  background: linear-gradient(108deg, var(--px-surface) 10%, #15171f 55%, #343844);
-}
-.ip-heading-copy { position: relative; z-index: 1; }
-.institution-portal .ip-heading-copy h1 { color: var(--ip-metal); font-size: .76rem; letter-spacing: .045em; font-weight: 600; }
-.institution-portal .ip-heading-copy h2 {
-  color: var(--px-ink); font-size: clamp(2.5rem, 5vw, 4.5rem); letter-spacing: -.064em;
-  font-weight: 560; line-height: 1.03; margin-top: 9px;
-}
-.institution-portal .ip-heading-copy p { margin: 11px 0 0; color: #c3c5cd; font-size: .94rem; max-width: 49ch; line-height: 1.45; }
-.ip-relief {
-  position: absolute; width: 49%; inset: 0 0 0 auto; overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 24%);
-}
-.ip-relief::before, .ip-relief::after {
-  content: ""; position: absolute; width: 120%; height: 245%; left: -3%; top: -68%;
-  border-radius: 50%; transform: rotate(-31deg) scaleY(.66);
-  background:
-    linear-gradient(150deg, transparent 12%, #0008 46%, transparent 57%, #fff4 76%, transparent 82%),
-    repeating-radial-gradient(ellipse at center, #343844 0 5px, #181a21 6px 9px, var(--ip-metal) 10px, #343844 12px 15px);
-  box-shadow: 0 10px 24px #0009;
-}
-.ip-relief::after { left: 18%; top: -57%; width: 78%; height: 190%; transform: rotate(-31deg) scaleY(.54); }
-.ip-metrics { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
-.ip-overview .ip-metrics { background: var(--ip-raised); border-top: 1px solid #ffffff21; padding: 16px clamp(20px, 3.4vw, 48px); }
-.ip-metrics > div { min-width: 0; }
-.ip-overview .ip-metrics > div + div { border-left: 1px solid #ffffff29; padding-left: clamp(12px, 2.4vw, 32px); }
-.ip-metrics dt { font-size: .76rem; font-weight: 500; line-height: 1.32; }
-.ip-overview .ip-metrics dt { color: var(--px-muted); }
-.ip-metrics dd { margin: 4px 0 0; font-size: clamp(1.25rem, 2vw, 1.9rem); font-weight: 570; line-height: 1.1; letter-spacing: -.042em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ip-claim-grid, .ip-earn-grid { align-items: start; }
-.ip-claim-grid { grid-template-areas: "allocations" "composer" "history"; }
-.ip-claim-grid:not(.ip-with-composer) { grid-template-areas: "allocations" "history"; }
-.ip-allocations { grid-area: allocations; }
-.ip-distribution { grid-area: composer; }
-.ip-invitations { grid-area: history; }
+.institution-portal .px-header nav :is(a, button):hover { color: #fff; text-decoration: underline; }
+
+.ip-main { padding: 28px 0 64px; }
+.ip-toolbar { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--px-border); }
+.ip-identity { min-width: 0; padding-bottom: 18px; }
+.institution-portal .ip-identity h1 { font-size: .75rem; font-weight: 600; color: var(--ip-metal); }
+.ip-institution-name { margin-block: 4px 2px; }
+.ip-institution-name .px-brand { gap: 10px; align-items: center; font-size: clamp(1.14rem, 2.4vw, 1.64rem); font-weight: 630; line-height: 1.2; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.ip-institution-name .px-brand img { max-width: 34px; max-height: 34px; margin: 0; }
+.ip-identity p { margin: 0; color: var(--px-muted); font-size: .78rem; }
+.ip-nav { display: flex; align-self: stretch; align-items: flex-end; white-space: nowrap; gap: 12px; }
+.institution-portal .ip-nav a { position: relative; display: flex; justify-content: center; align-items: center; gap: 7px; padding: 0 18px; min-height: 48px; color: var(--px-muted); font-size: .86rem; font-weight: 590; }
+.institution-portal .ip-nav a:hover, .institution-portal .ip-nav a[aria-current] { color: var(--px-ink); }
+.ip-nav a[aria-current]::after { position: absolute; content: ""; height: 2px; inset: auto 0 -1px; background: var(--ip-metal); }
+.ip-nav a[aria-current] svg { color: var(--ip-metal); }
+
+.ip-workspace { margin-top: 25px; }
+.ip-section-stack, .ip-claim-grid, .ip-earn-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 17px; min-width: 0; }
+.ip-page-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.institution-portal .ip-page-heading h2 { font-size: clamp(1.65rem, 2.7vw, 2.2rem); font-weight: 610; line-height: 1.1; letter-spacing: -.044em; }
+.ip-page-heading p { margin: 6px 0 0; font-size: .87rem; line-height: 1.45; color: var(--px-muted); }
+
 .institution-portal .ip-panel, .institution-portal .ip-proof > section, .ip-workspace-picker {
-  min-width: 0; background: var(--px-surface); border: 1px solid var(--px-border); border-radius: 19px;
-  padding: clamp(18px, 2.25vw, 30px); margin: 0; box-shadow: 0 2px 5px #0002;
+  min-width: 0; margin: 0; padding: clamp(17px, 2.3vw, 26px); border: 1px solid var(--px-border);
+  border-radius: 12px; background: var(--px-surface); box-shadow: none;
 }
 .ip-panel-heading { margin-bottom: 17px; }
 .institution-portal .ip-panel-heading h3, .institution-portal .ip-proof h2 {
-  font-size: clamp(1.12rem, 1.65vw, 1.45rem); letter-spacing: -.04em; font-weight: 620; line-height: 1.2;
+  font-size: 1.08rem; line-height: 1.25; letter-spacing: -.022em; font-weight: 650;
 }
-.ip-panel-heading p, .ip-empty { margin: 6px 0 0; font-size: .87rem; line-height: 1.5; }
-.ip-notice { display: flex; align-items: flex-start; gap: 11px; padding: 15px 20px; background: var(--ip-raised); border: 1px solid var(--px-border); border-radius: 15px; color: var(--px-ink); }
-.ip-notice svg { color: var(--color-brand-gold); flex: none; margin-top: 2px; }
-.ip-notice strong { font-size: .9rem; }
-.ip-notice p { margin: 2px 0 0; color: var(--px-muted); font-size: .84rem; }
-.ip-allocation-list { display: grid; gap: 18px; }
-.ip-allocation-list > li + li { border-top: 1px solid var(--px-border); padding-top: 16px; }
-.ip-allocation-title { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; gap: 3px 12px; }
-.ip-allocation-title strong { font-size: .95rem; overflow-wrap: anywhere; }
-.ip-allocation-title p, .ip-allocation-help { font-size: .77rem; }
-.ip-capacity { display: flex; gap: 3px; height: 8px; border-radius: 5px; overflow: hidden; margin: 14px 0 10px; }
-.ip-capacity [data-part="0"] { background: var(--color-brand-gold); }
-.ip-capacity [data-part="1"] { background: #8a8d98; }
-.ip-capacity [data-part="2"] { background: #434650; }
-.institution-portal .px-facts { margin: .65rem 0 0; gap: 10px; }
-.institution-portal .px-facts dt { font-size: .76rem; }
-.institution-portal .px-facts dd { font-size: .9rem; }
-.ip-allocation-list .px-facts { grid-template-columns: repeat(3,minmax(0,1fr)); }
-.institution-portal .ip-allocation-list dd { font-size: 1.22rem; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ip-panel-heading p, .ip-empty { margin: 5px 0 0; font-size: .83rem; line-height: 1.5; color: var(--px-muted); }
+.ip-empty-state { padding: 22px 0 11px; border-top: 1px solid var(--px-border); }
+.ip-empty-state strong { display: block; font-size: .87rem; font-weight: 640; }
+.ip-empty-state p { margin: 4px 0 0; max-width: 54ch; color: var(--px-muted); font-size: .82rem; line-height: 1.55; }
+.ip-notice { display: flex; align-items: flex-start; gap: 10px; padding: 12px 15px; border-left: 2px solid #746754; background: #1b1815; color: var(--px-ink); }
+.ip-notice svg { color: var(--ip-metal); flex: none; margin-top: 1px; }
+.ip-notice strong { font-size: .85rem; }
+.ip-notice p { margin: 2px 0 0; color: #bbb4aa; font-size: .8rem; line-height: 1.45; }
 
-.institution-portal .px-form { gap: 12px; }
-.institution-portal .px-field { gap: 5px; font-size: .79rem; font-weight: 580; }
-.institution-portal .px-field :is(input,textarea,select) {
-  min-height: 44px; padding: 9px 12px; border: 1px solid var(--ip-control-border); border-radius: 9px; background: var(--px-black);
-  font-size: .89rem; color: var(--px-ink);
+.institution-portal .px-button { min-height: 40px; gap: 6px; border-radius: 7px; font-size: .81rem; }
+.institution-portal .px-button:not(.px-secondary) { background: #f0eeea; color: #111; border-color: #f0eeea; }
+.institution-portal .px-button.px-secondary { color: var(--px-ink); background: transparent; border-color: #3b3a3e; }
+.institution-portal .px-button.px-secondary:not(:disabled):hover { background: #222224; }
+.institution-portal .px-button:disabled { opacity: .43; cursor: not-allowed; }
+.institution-portal .px-field :is(input, select, textarea), .ip-search input { background: #101013; border-color: #3e3d41; color: var(--px-ink); }
+.institution-portal .px-field :is(input, select) { min-height: 40px; }
+.institution-portal .px-field select { appearance: none; padding-right: 28px;
+  background-image: linear-gradient(45deg, transparent 50%, #bdbab6 50%), linear-gradient(135deg, #bdbab6 50%, transparent 50%);
+  background-position: calc(100% - 15px) center, calc(100% - 10px) center; background-size: 5px 5px; background-repeat: no-repeat;
 }
-.institution-portal .px-field select { padding-right: 22px; }
-.institution-portal .px-field :is(input,textarea,select):hover { border-color: #9699a4; }
-.institution-portal .px-button {
-  min-height: 44px; border-radius: 10px; padding: 9px 15px; color: var(--px-black); background: var(--px-ink); font-size: .82rem; font-weight: 600;
-}
-.institution-portal .px-button.px-secondary { color: var(--px-ink); background: var(--ip-raised); border-color: var(--ip-control-border); }
-.institution-portal .px-button:hover:not(:disabled) { filter: brightness(.94); }
-.ip-invite-form fieldset { display: grid; min-width: 0; gap: 13px; }
-.ip-invite-form fieldset > button { justify-self: start; margin-top: 3px; }
-.ip-invite-form .ip-allocation-help { margin-top: -8px; }
-.ip-invite-results { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--px-border); }
-.ip-invite-result { padding: 6px 0; overflow-wrap: anywhere; }
-.institution-portal .px-feedback { background: var(--ip-raised); border-color: var(--ip-metal); color: var(--px-ink); border-radius: 6px; font-size: .86rem; }
+.institution-portal .px-field label, .ip-card-label { color: var(--px-muted); font-size: .76rem; }
 .institution-portal .px-error { color: #ffc0b8; background: #29191c; border-color: #bc6863; }
-.institution-portal .px-document { background: var(--ip-raised); }
+
+.ip-metrics, .ip-balance-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; }
+.ip-metrics > div, .ip-balance-grid > div { min-width: 0; }
+.ip-student-metrics { padding: 16px 0; background: #111113; border: 1px solid var(--px-border); border-radius: 10px; }
+.ip-student-metrics > div { padding: 0 clamp(12px, 3vw, 27px); }
+.ip-student-metrics > div + div, .ip-balance-grid > div + div { border-left: 1px solid var(--px-border); }
+.ip-metrics dt, .ip-balance-grid dt { color: var(--px-muted); font-size: .78rem; line-height: 1.3; }
+.ip-metrics dd, .ip-balance-grid dd { margin: 4px 0 0; font-size: clamp(1.3rem, 2.4vw, 1.9rem); font-weight: 610; line-height: 1.12; letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ip-allocation-list { margin: 0; padding: 0; list-style: none; }
+.ip-allocation-list > li { padding: 14px 0; border-top: 1px solid var(--px-border); }
+.ip-allocation-list > li:last-child { padding-bottom: 0; }
+.ip-allocation-title { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; font-size: .89rem; }
+.ip-allocation-title p { margin: 0; color: var(--px-muted); font-size: .77rem; }
+.ip-capacity { display: flex; overflow: hidden; gap: 2px; height: 6px; margin: 11px 0; border-radius: 5px; background: #242426; }
+.ip-capacity span { background: #57575d; }
+.ip-capacity [data-part="1"] { background: #b19d78; }
+.ip-capacity [data-part="2"] { background: #7e8392; }
+.ip-capacity [data-part="3"] { background: #759c8c; }
+.ip-allocations .px-facts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ip-allocations .px-facts > div { background: transparent; border: 0; padding: 0; }
+.ip-allocations .px-facts dd { font-variant-numeric: tabular-nums; font-weight: 640; }
+
+.ip-table-tools { display: grid; grid-template-columns: minmax(160px, 1.4fr) auto minmax(140px, 1fr) minmax(130px, .75fr) auto; align-items: end; gap: 8px; margin-bottom: 13px; }
+.ip-table-tools :is(label, button) { margin: 0; }
+.ip-search { position: relative; display: flex; align-items: center; min-width: 0; }
+.ip-search svg { position: absolute; left: 10px; color: var(--px-muted); pointer-events: none; }
+.ip-search input { width: 100%; min-width: 0; min-height: 40px; border: 1px solid #3e3d41; border-radius: 7px; padding: 7px 8px 7px 33px; font-size: .82rem; }
+.ip-table-tools .ip-text-link { align-self: end; min-height: 40px; }
 .ip-table-scroll { width: 100%; }
-.ip-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .82rem; }
-.ip-table th, .ip-table td { min-width: 0; padding: 12px 8px 12px 0; overflow-wrap: anywhere; vertical-align: middle; }
-.ip-table tbody tr, .ip-table thead { border-bottom: 1px solid var(--px-border); }
+.ip-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .81rem; }
+.ip-table th, .ip-table td { min-width: 0; padding: 12px 10px 12px 0; vertical-align: middle; overflow-wrap: anywhere; }
+.ip-table thead, .ip-table tbody tr { border-bottom: 1px solid var(--px-border); }
 .ip-table tbody tr:last-child { border-bottom: 0; }
-.ip-table thead th { font-size: .72rem; color: var(--px-muted); font-weight: 560; }
-.ip-table th[scope="row"] { font-weight: 570; }
-.ip-table .px-button.ip-table-action { min-height: 36px; padding: 5px 9px; }
+.ip-table thead th { color: var(--px-muted); font-size: .73rem; font-weight: 580; }
+.ip-table .px-button.ip-table-action { min-height: 33px; padding: 5px 8px; }
+.ip-table .px-actions { gap: 5px; }
+.ip-student-name strong { font-weight: 620; }
+.ip-student-name small, .ip-table-note { display: block; margin-top: 3px; color: var(--px-muted); font-size: .72rem; }
 .ip-card-label { display: none; }
-.ip-status { display: inline-flex; gap: 6px; align-items: center; padding: 3px 8px; border-radius: 99px; font-size: .72rem; color: #e7d5a5; background: #2c271b; }
-.ip-status::before { content: ""; height: 5px; width: 5px; flex: none; border-radius: 50%; background: currentColor; }
-.ip-status[data-tone="positive"] { color: #b3ddcb; background: #172b24; }
-.ip-status[data-tone="muted"] { color: #b9bbc4; background: #22242c; }
-.ip-page-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; margin-top: 12px; color: var(--px-muted); font-size: .8rem; }
+.ip-status { display: inline-flex; align-items: center; gap: 5px; border-radius: 20px; padding: 3px 7px; background: #2c251c; color: #eed9b0; font-size: .72rem; }
+.ip-status::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.ip-status[data-tone="positive"] { background: #1b2b25; color: #afdbca; }
+.ip-status[data-tone="muted"] { background: #262628; color: #c1c0c5; }
+.ip-page-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; color: var(--px-muted); font-size: .8rem; }
 .ip-page-controls > span { margin-right: auto; }
-.ip-campaigns { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit,minmax(min(100%,360px),1fr)); }
-.ip-referral-links { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%,315px),1fr)); }
-.ip-referral-link { min-width: 0; padding: 14px; border: 1px solid rgba(255,255,255,.09); border-radius: 14px; background: rgba(255,255,255,.025); }
-.ip-referral-link > p { margin: 4px 0 0; color: var(--ip-muted, #a3a3a3); font-size: .82rem; }
-.ip-referral-link .px-copy { margin-bottom: 0; }
+
+.ip-dialog { width: min(540px, calc(100% - 24px)); max-height: 85dvh; padding: 21px; margin: auto; border: 1px solid #48474b; border-radius: 13px; background: var(--px-surface); color: var(--px-ink); }
+.ip-dialog::backdrop { background: rgb(0 0 0 / 72%); }
+.ip-dialog-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.ip-dialog-title h3 { font-size: 1.21rem; font-weight: 650; }
+.ip-dialog .ip-invite-form fieldset { display: grid; gap: 11px; min-width: 0; }
+.ip-allocation-help { margin: 0; color: var(--px-muted); font-size: .79rem; }
+.ip-invite-results { margin-top: 16px; }
+.ip-invite-result { padding: 8px 0; border-top: 1px solid var(--px-border); overflow-wrap: anywhere; }
+.ip-invite-result p { font-size: .81rem; }
+
+.ip-referral-policy { display: grid; grid-template-columns: minmax(180px, .55fr) minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 17px clamp(14px, 2.4vw, 26px); border: 1px solid var(--px-border); border-radius: 11px; background: var(--px-surface); }
+.ip-policy-rate { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 9px; }
+.ip-policy-rate strong { font-size: clamp(1.65rem, 3vw, 2.25rem); color: var(--ip-metal); font-weight: 620; letter-spacing: -.045em; }
+.ip-policy-rate span { font-size: .86rem; font-weight: 610; }
+.ip-referral-policy p { margin: 4px 0; color: var(--px-muted); font-size: .83rem; line-height: 1.4; }
+.ip-referral-link { display: grid; grid-template-columns: minmax(175px, .8fr) minmax(0, 1.2fr); align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--px-border); }
+.ip-referral-item { display: flex; align-items: baseline; gap: 9px; }
+.ip-referral-item svg { flex: none; color: var(--ip-metal); }
+.ip-referral-item h4 { font-size: .88rem; font-weight: 650; }
+.ip-referral-item p { margin: 3px 0 0; font-size: .78rem; line-height: 1.4; color: var(--px-muted); }
+.ip-referral-link .px-copy { grid-template-columns: minmax(0,1fr) auto auto; margin: 0; }
 .ip-referral-link .px-copy input { min-width: 0; text-overflow: ellipsis; }
-.ip-campaign { min-width: 0; padding: 18px; border: 1px solid var(--px-border); border-radius: 13px; background: var(--ip-raised); }
-.ip-record-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.ip-record-heading h4 { font-weight: 640; overflow-wrap: anywhere; }
-.institution-portal .ip-campaign .px-facts { margin-block: 14px; }
-.ip-campaign-copy { margin-block: 10px; }
-.ip-campaign-copy summary, .institution-portal .ip-text-link { color: var(--px-ink); font-size: .86rem; cursor: pointer; }
-.ip-campaign-copy .px-field, .ip-campaign-copy button { margin-top: 8px; }
-.ip-asset-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.ip-asset-link .ip-panel-heading { margin: 0; }
-.ip-balance-grid { background: var(--ip-raised); padding: 13px; gap: 9px; border-radius: 10px; margin-bottom: 12px; }
-.ip-balance-grid dt { color: var(--px-muted); }
-.ip-balance-grid dd { font-size: 1.17rem; }
-.ip-statement, .ip-settlement-form { margin-top: 13px; }
-.ip-settlement-form { padding-top: 13px; border-top: 1px solid var(--px-border); }
-.ip-settlement-form h4 { font-weight: 620; }
-.institution-portal .ip-text-link { text-decoration: underline; text-underline-offset: .2em; }
-.institution-portal .ip-proof > section { color: var(--px-ink); }
-.institution-portal .ip-proof dl > div { background: var(--ip-raised); border-color: var(--px-border); }
-.institution-portal .ip-proof dt, .institution-portal .ip-proof p { color: var(--px-muted); }
-.institution-portal .ip-proof [role="alert"] { color: #ffc0b8; }
+.ip-campaign { min-width: 0; padding: 15px 0; border-top: 1px solid var(--px-border); }
+.ip-record-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ip-record-heading h4 { font-weight: 650; overflow-wrap: anywhere; }
+.ip-campaign .px-facts { margin-block: 12px; }
+.ip-campaign-copy { margin-block: 8px; }
+.institution-portal :is(.ip-campaign-copy summary, .ip-text-link, .ip-destination summary) { color: var(--px-ink); font-size: .81rem; cursor: pointer; text-underline-offset: .2em; }
+.institution-portal .ip-text-link { text-decoration: underline; }
+
+.ip-balance-grid { grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)); }
+.ip-balance-grid > div { padding: 8px clamp(10px, 2.2vw, 25px); }
+.ip-balance-grid > div:first-child { padding-left: 0; }
+.ip-balance-grid .ip-main-balance dd { font-size: clamp(1.65rem, 3.45vw, 2.45rem); color: var(--ip-metal); }
+.ip-balance-grid > div:not(.ip-main-balance) dd { font-size: clamp(1.05rem, 2vw, 1.4rem); }
+.ip-settlement-form, .ip-destination { margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--px-border); }
+.ip-settlement-form h4 { font-weight: 630; }
+.ip-balance .ip-settlement-form { grid-template-columns: minmax(0, 320px) minmax(120px, 185px) auto; align-items: end; justify-content: start; gap: 8px 11px; }
+.ip-balance .ip-settlement-form > :is(h4, p, .px-feedback) { grid-column: 1 / -1; }
+.ip-balance .ip-settlement-submit button { white-space: nowrap; }
+.ip-destination summary svg { display: inline; }
+.ip-proof .text-zinc-300, .ip-proof dt, .ip-proof p { color: var(--px-muted); }
+.institution-portal .ip-proof h2 { margin-bottom: 10px; }
 .institution-portal .ip-proof :is(button, a, li) { border-color: var(--px-border); }
-.institution-portal .ip-proof :is(button, a) { color: var(--px-ink); }
-.institution-portal .ip-proof .text-zinc-300 { color: var(--px-muted); }
-.institution-portal .ip-proof h2 { margin-bottom: 12px; }
-.institution-portal .ip-proof button:hover { background: var(--ip-raised); }
-.institution-portal .ip-proof h3 { font-size: 1.05rem; }
+.institution-portal .ip-proof dl > div { background: transparent; border: 0; border-top: 1px solid var(--px-border); border-radius: 0; padding-inline: 0; }
+.institution-portal .paf { border-radius: 12px; }
+.institution-portal .paf-cohort, .institution-portal .paf-finance > div { border-radius: 8px; background: #151517; }
 .ip-workspace-picker { max-width: 700px; margin-inline: auto; }
-.institution-portal .ip-workspace-picker h1 { font-size: 2rem; }
-@media (min-width: 960px) {
-  .ip-claim-grid.ip-with-composer { grid-template-columns: minmax(0,1.56fr) minmax(300px,1fr); grid-template-areas: "allocations composer" "history composer"; }
-  .ip-earn-grid { grid-template-columns: minmax(0,1.25fr) minmax(0,1fr); }
-}
-@media (max-width: 720px) {
-  .institution-portal .px-header .px-wrap, .institution-portal .ip-main { width: calc(100% - 32px); }
-  .ip-main { padding-top: 16px; }
-  .institution-portal .px-header .px-wrap { gap: 10px; }
-  .institution-portal .px-header nav { gap: 8px; font-size: .72rem; }
+
+@media (min-width: 960px) { .ip-earn-grid { grid-template-columns: 1.15fr 1fr; } }
+@media (max-width: 760px) {
+  .institution-portal .px-header .px-wrap, .institution-portal .ip-main { width: calc(100% - 28px); }
+  .institution-portal .px-header .px-wrap { gap: 8px; min-height: 52px; }
+  .institution-portal .px-header nav { gap: 8px; font-size: .71rem; }
   .institution-portal .px-header nav svg { display: none; }
-  .institution-portal .px-header img { width: 64px; }
-  .ip-toolbar { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 12px; }
-  .ip-nav a { flex: 1 1 0; }
-  .institution-portal .ip-nav a { min-height: 44px; padding-inline: 5px; }
-  .ip-workspace, .ip-section-stack, .ip-claim-grid, .ip-earn-grid { gap: 12px; }
-  .ip-claim-grid.ip-with-composer { grid-template-areas: "composer" "allocations" "history"; }
-  .ip-overview { border-radius: 17px; }
-  .ip-workspace-heading { min-height: 148px; padding: 20px; }
-  .ip-relief { width: 33%; opacity: .8; mask-image: linear-gradient(90deg, transparent, #000 65%); }
-  .institution-portal .ip-heading-copy h2 { font-size: clamp(2.2rem, 9.5vw, 3.2rem); }
-  .institution-portal .ip-heading-copy p { font-size: .83rem; max-width: 83%; }
-  .ip-overview .ip-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-flow: row; gap: 13px; padding: 14px 20px; }
-  .ip-overview .ip-metrics > div + div { border: 0; padding: 0; }
-  .ip-metrics dt { font-size: .72rem; }
-  .ip-panel-heading { margin-bottom: 13px; }
+  .institution-portal .px-header img { width: 60px; }
+  .ip-main { padding-top: 19px; }
+  .ip-toolbar { flex-direction: column; align-items: stretch; gap: 4px; }
+  .ip-identity { padding-bottom: 4px; }
+  .ip-nav { gap: 0; }
+  .institution-portal .ip-nav a { flex: 1 1 0; min-height: 44px; padding: 0 5px; }
+  .ip-workspace { margin-top: 18px; }
+  .ip-section-stack, .ip-claim-grid, .ip-earn-grid { gap: 12px; }
+  .ip-table-tools { grid-template-columns: minmax(0, 1fr) auto; }
+  .ip-table-tools .px-field { grid-column: span 1; }
+  .ip-table-tools .px-field label { line-height: 1.2; }
   .ip-table, .ip-table tbody { display: block; }
   .ip-table thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
-  .ip-table tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px 10px; padding: 12px 0; }
+  .ip-table tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; padding: 12px 0; }
+  .ip-table tbody tr:first-child { border-top: 1px solid var(--px-border); }
   .ip-table tbody th { grid-column: 1 / -1; }
   .ip-table tbody :is(th,td) { display: block; padding: 0; }
-  .ip-card-label { display: block; color: var(--px-muted); font-size: .72rem; margin-bottom: 2px; }
-  .ip-balance-grid { grid-template-columns: repeat(2,minmax(0,1fr)); grid-auto-flow: row; }
-  .ip-campaign .px-facts, .ip-proof dl { grid-template-columns: repeat(2,minmax(0,1fr)); }
-  .institution-portal .px-field :is(input,textarea,select) { font-size: 1rem; }
-  .ip-invite-form fieldset > button { justify-self: stretch; }
+  .ip-table tbody td[data-empty="true"] { display: none; }
+  .ip-card-label { display: block; margin-bottom: 2px; }
+  .ip-referral-policy { grid-template-columns: minmax(0, 1fr) auto; }
+  .ip-referral-policy > div:nth-child(2) { grid-row: 2; grid-column: 1 / -1; }
+  .ip-referral-link { grid-template-columns: minmax(0, 1fr); }
+  .ip-balance-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ip-balance-grid .ip-main-balance { grid-column: 1 / -1; border-bottom: 1px solid var(--px-border); margin-bottom: 5px; padding-bottom: 13px; }
+  .ip-balance-grid > div:nth-child(2) { border-left: 0; padding-left: 0; }
+  .ip-campaign .px-facts, .ip-proof dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ip-balance .ip-settlement-form { grid-template-columns: minmax(0, 1fr); }
+  .institution-portal .px-field :is(input, textarea, select), .ip-search input { font-size: 1rem; }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from "react";
 import { CircleHelp, TrendingUp } from "lucide-react";
 import { DataState, Feedback } from "./components.jsx";
+import { PortalEmpty } from "./PortalUI.jsx";
 import { useResource } from "./hooks.js";
 import { moneyMinor } from "./model.js";
 import "./acquisition-funnel.css";
@@ -51,7 +52,7 @@ function Cohort({ cohort }) {
   </article>;
 }
 
-export default function AcquisitionFunnel({ read }) {
+export default function AcquisitionFunnel({ read, compactEmpty = false }) {
   const heading = useId();
   const [dates, setDates] = useState(initialDates);
   const [draft, setDraft] = useState(dates);
@@ -78,12 +79,15 @@ export default function AcquisitionFunnel({ read }) {
     <DataState resource={resource} loading="Loading acquisition cohorts…">{data => {
       if (!data?.commerce || !Array.isArray(data.sources)) return <Feedback>Acquisition data is currently unavailable.</Feedback>;
       const { revenueMinor, earnedMinor, currency } = data.commerce;
+      const empty = compactEmpty && data.sources.length > 0 &&
+        data.sources.every(cohort => cohort.customers === 0 && (cohort.visitors === 0 || cohort.visitors == null));
       return <>
         <dl className="paf-finance" aria-label="Commerce activity in the selected dates">
           <div><dt>Referred revenue</dt><dd>{moneyMinor(revenueMinor, currency)}</dd><span>Confirmed purchase value</span></div>
           <div><dt>Earned commissions</dt><dd>{moneyMinor(earnedMinor, currency)}</dd><span>Net of posted reversals</span></div>
         </dl>
-        <div className="paf-cohorts">{data.sources.map(cohort => <Cohort key={cohort.source} cohort={cohort} />)}</div>
+        {empty ? <PortalEmpty title="No acquisition activity in these dates.">Choose another date range to review referred visitors and student activations.</PortalEmpty>
+          : <div className="paf-cohorts">{data.sources.map(cohort => <Cohort key={cohort.source} cohort={cohort} />)}</div>}
         <details className="paf-method">
           <summary><CircleHelp size={16} aria-hidden="true" /> How these metrics are counted</summary>
           <p>Dates are in UTC. The selected dates group visits and student activations. Later outcomes appear through today. Referral visitors are counted per consenting browser. Customer milestones count each acquired customer once per cohort. Free Trials, institutional Challenges and first trades are optional paths.</p>

@@ -71,7 +71,6 @@ export default function PartnerRoutes({ route, release }) {
   const operations = useMemo(() => partnerId => {
     const path = "/portal/institutions/" + encodeURIComponent(partnerId);
     return {
-      readOverview: signal => partnerRequest(path + "/overview", { getAccessToken, signal }),
       readWithdrawal: signal => partnerRequest(path + "/settlement-destinations", { getAccessToken, signal }),
       saveSettlementDestination: body => partnerRequest(path + "/settlement-destinations", { getAccessToken, method: "PUT", body }),
     };

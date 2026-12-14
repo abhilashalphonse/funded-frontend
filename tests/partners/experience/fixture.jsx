@@ -17,18 +17,17 @@ let content = <PartnersPage />;
 export function PortalFixture() {
   const { getAccessToken } = useAuth();
   const mode = sessionStorage.getItem("portal-fixture-mode");
-  const paused = mode === "paused" || mode === "claims-paused";
+  const paused = mode === "paused" || mode === "claims-paused" || mode === "design-empty";
   const operations = useCallback(partnerId => {
     const path = "/portal/institutions/" + encodeURIComponent(partnerId);
     return {
-      readOverview: signal => partnerRequest(path + "/overview", { getAccessToken, signal }),
       readWithdrawal: signal => partnerRequest(path + "/settlement-destinations", { getAccessToken, signal }),
       saveSettlementDestination: body => partnerRequest(path + "/settlement-destinations", { getAccessToken, method: "PUT", body }),
     };
   }, [getAccessToken]);
   return <PartnerPortal partnerId={parts[3]} tab={url.searchParams.get("tab")} customerHref="/?postPurchase=dashboard"
     operations={operations} proof={partnerProof}
-    release={{ students: mode !== "claims-paused", commerce: !paused, promotions: !paused, settlements: mode === "finance-open" }} />;
+    release={{ students: mode !== "claims-paused", commerce: !paused, promotions: !paused, settlements: mode === "finance-open" || mode === "design-populated" }} />;
 }
 
 if (parts[2] === "portal") content = <PortalFixture />;

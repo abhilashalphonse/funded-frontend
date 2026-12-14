@@ -75,7 +75,7 @@ function MarketingList({ partnerId }) {
       {data.items.length ? <ul className="space-y-3">{data.items.map(item => (
         <MarketingAsset key={item.certificateId} item={item} partnerId={partnerId} getAccessToken={getAccessToken} />
       ))}</ul> : <p className="text-sm text-zinc-300">No approved assets on this page.</p>}
-      <Pagination pagination={data.pagination} setPage={setPage} />
+      {data.pagination?.totalPages > 1 && <Pagination pagination={data.pagination} setPage={setPage} />}
     </>}
   </section>;
 }

@@ -59,13 +59,20 @@ export function ActionFeedback({ action }) {
   return action.error ? <Feedback error={action.error} /> : action.success ? <Feedback>{action.success}</Feedback> : null;
 }
 
-export function CopyLink({ value, label }) {
+export function CopyLink({ value, label, share = false }) {
   const link = safeLink(value);
   const action = useAction();
   if (!link) return null;
+  const url = new URL(link, window.location.origin).href;
   return <div className="px-copy">
-    <Field label={label}><input readOnly value={new URL(link, window.location.origin).href} onFocus={event => event.currentTarget.select()} /></Field>
-    {navigator.clipboard?.writeText && <button type="button" className="px-button px-secondary" onClick={() => action.run(() => navigator.clipboard.writeText(new URL(link, window.location.origin).href), "Copied.")}>Copy</button>}
+    <Field label={label}><input readOnly value={url} onFocus={event => event.currentTarget.select()} /></Field>
+    {navigator.clipboard?.writeText && <button type="button" className="px-button px-secondary" aria-label={"Copy " + label}
+      onClick={() => action.run(() => navigator.clipboard.writeText(url), "Copied.")}>Copy</button>}
+    {share && navigator.share && <button type="button" className="px-button px-secondary" aria-label={"Share " + label}
+      onClick={() => action.run(async () => {
+        try { await navigator.share({ title: label, url }); }
+        catch (error) { if (error.name !== "AbortError") throw error; }
+      })}>Share</button>}
     <ActionFeedback action={action} />
   </div>;
 }

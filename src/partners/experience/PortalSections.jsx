@@ -1,6 +1,6 @@
 import { useCallback, useId, useRef, useState } from "react";
-import { ArrowDownToLine, Copy, Link2, Mail } from "lucide-react";
-import { PortalPanel, PortalNotice, PortalSelect, PortalStatus, PortalTable } from "./PortalUI.jsx";
+import { ArrowDownToLine, ArrowUpRight, Copy, Link2, Mail, Plus, Search, X } from "lucide-react";
+import { PortalEmpty, PortalPanel, PortalNotice, PortalSelect, PortalStatus, PortalTable, WorkspaceHeading } from "./PortalUI.jsx";
 import AcquisitionFunnel from "./AcquisitionFunnel.jsx";
 import { ActionFeedback, CopyLink, DataState, Facts, Feedback, Field } from "./components.jsx";
 import { saveDownload, useAction, useResource } from "./hooks.js";
@@ -34,13 +34,16 @@ function allocationName(item) {
 }
 
 function AllocationCapacity({ item }) {
-  const counts = [item.available, item.reserved, item.consumed];
+  const active = Number.isSafeInteger(item.activated) ? item.activated : null;
+  const pending = active == null ? null : Math.max(item.consumed - active, 0);
+  const counts = active == null ? [item.available, item.reserved, item.consumed] : [item.available, item.reserved, pending, active];
   const known = counts.every(value => Number.isSafeInteger(value) && value >= 0);
   return <>
     {known && counts.some(Boolean) && <div className="ip-capacity" aria-hidden="true">
       {counts.map((count, index) => count > 0 && <span key={index} data-part={index} style={{ flexGrow: count }} />)}
     </div>}
-    <Facts facts={[["Total accounts", item.quantity], ["Available", item.available], ["Invited", item.reserved], ["Claimed", item.consumed]]} />
+    <Facts facts={[["Capacity", item.quantity], ["Available", item.available], ["Invited", item.reserved], [active == null ? "Claimed" : "Activated", active ?? item.consumed]]} />
+    {pending > 0 && <p className="ip-allocation-help">{pending.toLocaleString()} pending activation</p>}
   </>;
 }
 
@@ -65,7 +68,7 @@ function StudentDistribution({ allocations, api, onChange }) {
   const maxLinks = Number.isSafeInteger(allocation?.available) ? Math.min(100, allocation.available) : 100;
   const rows = action.result?.results ?? action.result?.items ?? [];
   const hasLinks = rows.some(item => item.mode === "LINK" && item.status === "ISSUED");
-  return <PortalPanel title="Invite students" className="ip-distribution">
+  return <div className="ip-distribution">
     {allocation && mode ? <form className="px-form ip-invite-form" onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
@@ -132,13 +135,24 @@ function StudentDistribution({ allocations, api, onChange }) {
       })}><ArrowDownToLine size={15} aria-hidden="true" /> Download single-use links as CSV</button>}
       <ActionFeedback action={exporting} />
     </div>}
-  </PortalPanel>;
+  </div>;
 }
 
-export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
+export function ClaimSection({ api, canManage, claimsEnabled }) {
   const [page, setPage] = useState(1);
-  const read = useCallback(signal => api("/student-invitations?page=" + page, { signal }), [api, page]);
-  const invitations = useResource(page, read);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const [delivery, setDelivery] = useState("");
+  const searchForm = useRef(null);
+  const dialog = useRef(null);
+  const dialogTitle = useId();
+  const filters = new URLSearchParams({ page });
+  if (search) filters.set("search", search);
+  if (status) filters.set("status", status);
+  if (delivery) filters.set("delivery", delivery);
+  const query = filters.toString();
+  const read = useCallback(signal => api("/student-invitations?" + query, { signal }), [api, query]);
+  const invitations = useResource(query, read);
   const readAllocations = useCallback(signal => readCollection(api, "/student-allocations", "allocationId", signal), [api]);
   const allocations = useResource("allocations", readAllocations);
   const action = useAction();
@@ -147,13 +161,26 @@ export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
     ...item, available: item.available ?? (Number.isSafeInteger(item.quantity) && Number.isSafeInteger(item.reserved) && Number.isSafeInteger(item.consumed)
       ? Math.max(0, item.quantity - item.reserved - item.consumed) : null),
   })) : null;
-  const reload = () => { invitations.reload(); allocations.reload(); onChanged?.(); };
+  const reload = () => { invitations.reload(); allocations.reload(); };
+  const metrics = availableAllocations && [["Available student benefits", "available"], ["Invited", "reserved"], ["Activated", "activated"]]
+    .map(([title, key]) => [title, availableAllocations.every(row => Number.isSafeInteger(row[key]))
+      ? availableAllocations.reduce((sum, row) => sum + row[key], 0) : null]);
+  const updateFilter = (set, value) => { set(value); setPage(1); };
+  const clearFilters = () => {
+    searchForm.current?.reset();
+    setSearch(""); setStatus(""); setDelivery(""); setPage(1);
+  };
   const columns = [
-    { name: "Student or invitation", value: item => item.email || item.invitationId },
-    { name: "Status", value: item => <PortalStatus value={item.status} /> },
-    { name: "Expires", value: item => dateTime(item.expiresAt) },
-    { name: "Delivery", value: item => item.delivery ? label(item.delivery) : "—" },
-    { name: "Activation", value: item => item.activatedAt ? "Activated" : item.activationState ? "Provisioning" : "—" },
+    { name: "Student or invitation", value: item => <div className="ip-student-name"><strong>{item.email || (item.mode === "LINK" ? "Single-use link" : "Student invitation")}</strong>
+      <small>{item.mode === "LINK" ? "Claim link" : "Email invitation"}{!item.email && item.invitationId ? " · " + item.invitationId.slice(-8).toUpperCase() : ""}</small></div> },
+    { name: "Invitation", value: item => <PortalStatus value={item.status} /> },
+    { name: "Delivery", value: item => item.delivery ? <PortalStatus value={item.delivery === "PENDING" ? "QUEUED" : item.delivery} /> : "—" },
+    { name: "Activation", value: item => item.activatedAt || item.activationState === "ACTIVE"
+      ? <PortalStatus value="ACTIVATED" /> : item.activationState ? <PortalStatus value="PROVISIONING" /> : "—" },
+    { name: "Challenge", value: item => item.progression?.status === "FUNDED" ? "Master"
+      : Number.isSafeInteger(item.progression?.phase) ? <>Phase {item.progression.phase}<small className="ip-table-note">{label(item.progression.status)}</small></>
+        : typeof item.progression?.phase === "string" ? label(item.progression.phase) : "—" },
+    { name: "Claim deadline", value: item => dateTime(item.expiresAt) },
     ...(canManage ? [{ name: "Actions", value: item => item.status === "ISSUED" && Date.parse(item.expiresAt) > Date.now() ? <div className="px-actions">
       {claimsEnabled && item.mode === "EMAIL" && <button className="px-button px-secondary ip-table-action" type="button"
         disabled={action.busy} onClick={() => {
@@ -172,25 +199,48 @@ export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
         }}>Revoke</button>
     </div> : "—" }] : []),
   ];
-  const showComposer = canManage && claimsEnabled && Array.isArray(availableAllocations);
-  return <>
+  const canInvite = canManage && claimsEnabled && availableAllocations?.some(item => item.canDistribute === true ||
+    (item.canDistribute == null && (item.status == null || item.status === "ACTIVE") && item.available > 0));
+  const inviteAction = canManage && claimsEnabled && <button className="px-button ip-primary" type="button" disabled={!canInvite}
+    onClick={() => dialog.current.showModal()}><Plus size={16} aria-hidden="true" />Invite students</button>;
+  return <div className="ip-section-stack">
+    <WorkspaceHeading title="Student claims" action={inviteAction}>Manage complimentary accounts, invitations and student progress.</WorkspaceHeading>
     {!claimsEnabled && <PortalNotice title="New student claims are paused">Existing invitations and progression records are still available to your institution.</PortalNotice>}
-    <div className={"ip-claim-grid" + (showComposer ? " ip-with-composer" : "")}>
+    {metrics && <dl className="ip-metrics ip-student-metrics">{metrics.map(([title, count]) => <div key={title}>
+      <dt>{title}</dt><dd>{count?.toLocaleString() ?? "—"}</dd>
+    </div>)}</dl>}
+    <div className="ip-claim-grid">
       <PortalPanel title="Student allocations" className="ip-allocations">
         {allocations.loading || allocations.error ? <DataState resource={allocations}>{() => null}</DataState>
           : !Array.isArray(availableAllocations) ? <Feedback>Allocation balances are currently unavailable.</Feedback>
-          : availableAllocations.length === 0 ? <p className="ip-empty">No student allocations are assigned.</p>
+          : availableAllocations.length === 0 ? <PortalEmpty title="No student allocations are assigned.">Your accounts and claim deadlines will appear here once ACG Funded assigns an allocation.</PortalEmpty>
           : <ul className="ip-allocation-list">{availableAllocations.map(item => <li key={item.allocationId}>
             <div className="ip-allocation-title"><strong>{allocationName(item)}</strong><p>Expires {dateTime(item.expiresAt)}</p></div>
             <AllocationCapacity item={item} />
           </li>)}</ul>}
       </PortalPanel>
-      {showComposer && <StudentDistribution allocations={availableAllocations} api={api} onChange={reload} />}
-      <PortalPanel title="Invitations and student progression" className="ip-invitations">
+      <PortalPanel title="Students" description="Review invitation delivery, activation and the current Challenge phase." className="ip-invitations">
+        <form ref={searchForm} className="ip-table-tools" role="search" aria-label="Find students" onSubmit={event => {
+          event.preventDefault();
+          updateFilter(setSearch, String(new FormData(event.currentTarget).get("query") || "").trim());
+        }}>
+          <label className="ip-search"><Search size={16} aria-hidden="true" /><input name="query" type="search" maxLength={100}
+            aria-label="Search students" placeholder="Email or ID" /></label>
+          <button type="submit" className="px-button px-secondary">Search</button>
+          <PortalSelect title="Invitation status" value={status} onChange={event => updateFilter(setStatus, event.target.value)}>
+            <option value="">All statuses</option>{["ISSUED", "REDEEMED", "EXPIRED", "REVOKED", "NOT_ISSUED"].map(item => <option key={item} value={item}>{label(item)}</option>)}
+          </PortalSelect>
+          <PortalSelect title="Email delivery" value={delivery} onChange={event => updateFilter(setDelivery, event.target.value)}>
+            <option value="">Any delivery</option><option value="PENDING">Queued</option><option value="SENT">Sent</option>
+          </PortalSelect>
+          {(search || status || delivery) && <button className="ip-text-link" type="button" onClick={clearFilters}>Clear filters</button>}
+        </form>
         <DataState resource={invitations}>{data => {
           const items = records(data);
           if (!items) return <Feedback>Invitation records are currently unavailable.</Feedback>;
-          if (!items.length) return <p className="ip-empty">No student invitations yet.</p>;
+          if (!items.length) return <PortalEmpty title={search || status || delivery ? "No students match these filters." : "No student invitations yet."}>
+            {search || status || delivery ? "Try a different search or clear the filters." : "Invitations and student activations will appear here after you distribute an allocation."}
+          </PortalEmpty>;
           return <>
             <PortalTable title="Student invitations" columns={columns} items={items} itemKey={item => item.invitationId} />
             <PageControls data={data} page={page} setPage={setPage} />
@@ -199,7 +249,13 @@ export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
         <ActionFeedback action={action} />
       </PortalPanel>
     </div>
-  </>;
+    {canManage && claimsEnabled && availableAllocations && <dialog ref={dialog} className="ip-dialog" aria-labelledby={dialogTitle}>
+      <header className="ip-dialog-title"><h3 id={dialogTitle}>Invite students</h3>
+        <button className="px-button px-secondary" type="button" aria-label="Close invite students" onClick={() => dialog.current.close()}><X size={18} aria-hidden="true" /></button>
+      </header>
+      <StudentDistribution allocations={availableAllocations} api={api} onChange={reload} />
+    </dialog>}
+  </div>;
 }
 
 export function PromoteSection({ api, canManage, operations, Proof, partnerId, slug, referralEnabled, promotionsEnabled }) {
@@ -207,7 +263,14 @@ export function PromoteSection({ api, canManage, operations, Proof, partnerId, s
   const read = useCallback(signal => api("/campaigns?page=" + page, { signal }), [api, page]);
   const campaigns = useResource(referralEnabled && promotionsEnabled ? page : null, read);
   return <div className="ip-section-stack">
-    {!referralEnabled && <PortalNotice title="Referrals are paused">Purchases during the pause earn no commission. Referral links will be available to share when earnings open.</PortalNotice>}
+    <WorkspaceHeading title="Promote your institution">Give your community a direct route to ACG Funded.</WorkspaceHeading>
+    <section className="ip-referral-policy" aria-label="Referral commission policy">
+      <div className="ip-policy-rate"><strong>30%</strong><span>Referral commission</span></div>
+      <div><p>{referralEnabled ? "Earn on eligible paid Challenge and Instant Account purchases." : "The approved rate for eligible paid Challenge and Instant Account purchases when earnings open."}</p>
+        <p>Lifetime customer attribution · Eligible repeat purchases</p></div>
+      <PortalStatus value={referralEnabled ? "ACTIVE" : "PAUSED"} />
+    </section>
+    {!referralEnabled && <PortalNotice title="Referrals are paused">Purchases during the pause earn no commission. Referral links and campaigns will be available here when their programmes open.</PortalNotice>}
     {referralEnabled && !promotionsEnabled && <PortalNotice title="Promotional campaigns are paused">Standard referral links are available to share.</PortalNotice>}
     {referralEnabled && slug && <PortalPanel title="Referral links" description="Share the storefront or open a specific product. Ordinary referrals use standard ACG Funded pricing.">
       <div className="ip-referral-links">
@@ -217,9 +280,8 @@ export function PromoteSection({ api, canManage, operations, Proof, partnerId, s
           ["1-Step Challenge", "/1-step", "Open the Challenge builder with 1-Step selected."],
           ["2-Step Challenge", "/2-step", "Open the Challenge builder with 2-Step selected."],
         ].map(([title, product, description]) => <article className="ip-referral-link" key={title}>
-          <div className="ip-record-heading"><h4>{title}</h4><Link2 size={16} aria-hidden="true" /></div>
-          <p>{description}</p>
-          <CopyLink value={"/r/" + pathPart(slug) + product} label={title + " referral link"} />
+          <div className="ip-referral-item"><Link2 size={17} aria-hidden="true" /><div><h4>{title}</h4><p>{description}</p></div></div>
+          <CopyLink value={"/r/" + pathPart(slug) + product} label={title + " referral link"} share />
         </article>)}
       </div>
     </PortalPanel>}
@@ -228,7 +290,7 @@ export function PromoteSection({ api, canManage, operations, Proof, partnerId, s
         const items = records(data);
         if (!items) return <Feedback>Approved campaigns are currently unavailable.</Feedback>;
         return <>
-          {!items.length && <p className="ip-empty">No approved campaigns available.</p>}
+          {!items.length && <PortalEmpty title="No approved campaigns available.">Your institution’s authorised offers and vouchers will appear here.</PortalEmpty>}
           <div className="ip-campaigns">{items.map(campaign => <Campaign key={campaign.campaignId} campaign={campaign} api={api}
             createVoucher={canManage ? operations?.createVoucher : undefined} onChange={campaigns.reload} />)}</div>
           <PageControls data={data} page={page} setPage={setPage} />
@@ -298,7 +360,9 @@ function Campaign({ campaign, api, createVoucher, onChange }) {
 
 function MoneyList({ items, empty, settlement }) {
   if (!items) return <Feedback>Records are currently unavailable.</Feedback>;
-  if (!items.length) return <p className="ip-empty">{empty}</p>;
+  if (!items.length) return <PortalEmpty title={empty}>{settlement
+    ? "Requests and their payment status will appear here."
+    : "Eligible confirmed purchases will appear in the ledger once commission processing is available."}</PortalEmpty>;
   const columns = [
     { name: "Reference", value: item => item.settlementId ?? item.entryId },
     { name: "Amount", value: financialAmount },
@@ -334,7 +398,7 @@ function Withdrawal({ api, instructions, onChange }) {
       {instructions.destinations.map(item =>
       <option key={item.railReference} value={item.railReference}>{item.label} · {item.currency}</option>)}</PortalSelect>
     <Field label="Amount in USD"><input type="number" name="amount" min="10" step="0.01" required /></Field>
-    <div><button className="px-button" disabled={action.busy}>{action.busy ? "Requesting…" : "Request withdrawal"}</button></div>
+    <div className="ip-settlement-submit"><button className="px-button" disabled={action.busy}>{action.busy ? "Requesting…" : "Request withdrawal"}</button></div>
     <ActionFeedback action={action} />
   </form>;
 }
@@ -374,23 +438,42 @@ export function EarnSection({ api, canWithdraw, Analytics, partnerId, canReadMet
   const entries = useResource(entriesPage, readEntries);
   const settlements = useResource(settlementsPage, readSettlements);
   const refresh = () => { entries.reload(); settlements.reload(); onChanged?.(); };
+  const balances = entries.data?.balances;
+  const balance = key => balances ? moneyMinor(balances[key], balances.currency, balances.scale) : "—";
   return <div className="ip-section-stack">
+    <WorkspaceHeading title="Earnings" action={<button className="px-button px-secondary" type="button" disabled={!settlements.data || statement.busy}
+      onClick={() => statement.run(async () => {
+        saveDownload(await api("/financial-statement", { format: "csv" }), "partner-financial-statement.csv");
+      })}><ArrowDownToLine size={16} aria-hidden="true" /> Download financial statement</button>}>
+      Follow acquisition, commission clearance and partner settlements.
+    </WorkspaceHeading>
+    <ActionFeedback action={statement} />
     {(!commissionEnabled || !settlementsEnabled) && <PortalNotice title={
       !commissionEnabled && !settlementsEnabled ? "New earnings and withdrawals are paused" : !commissionEnabled ? "New commission earnings are paused" : "Withdrawals are currently unavailable"
     }>{!commissionEnabled ? "Purchases made during the pause do not accrue commission. " : ""}Your recorded activity remains available below.</PortalNotice>}
-    {canReadMetrics && <AcquisitionFunnel read={readFunnel} />}
+    <PortalPanel title="Commission balance" description="Commission clears seven days after confirmed payment." className="ip-balance">
+      <dl className="ip-balance-grid">
+        <div className="ip-main-balance"><dt>Available to withdraw</dt><dd>{balance("availableMinor")}</dd></div>
+        {[["Pending clearance", "pendingMinor"], ["Cleared", "clearedMinor"], ["Settled", "paidMinor"]].map(([title, key]) =>
+          <div key={key}><dt>{title}</dt><dd>{balance(key)}</dd></div>)}
+      </dl>
+      {canWithdraw && readWithdrawal && <DataState resource={withdrawal}>{data => <>
+        {settlementsEnabled && <Withdrawal api={api} instructions={data} onChange={refresh} />}
+        {data?.canConfigure && data?.verifiedDestinations?.length > 0 && <details className="ip-destination">
+          <summary>Manage settlement destination <ArrowUpRight size={14} aria-hidden="true" /></summary>
+          <DestinationConfig config={data} save={saveSettlementDestination} onChange={withdrawal.reload} />
+        </details>}
+      </>}</DataState>}
+    </PortalPanel>
+    {canReadMetrics && <AcquisitionFunnel read={readFunnel} compactEmpty />}
     <div className="ip-earn-grid">
-      <PortalPanel title="Commission balance" description="Commission clears seven days after confirmed payment.">
+      <PortalPanel title="Commission transactions">
         <DataState resource={entries}>{data => <>
-          {data?.balances && <dl className="ip-metrics ip-balance-grid">
-            {[["Available", "availableMinor"], ["Cleared", "clearedMinor"], ["Pending", "pendingMinor"], ["Paid", "paidMinor"]].map(([title, key]) =>
-              <div key={key}><dt>{title}</dt><dd>{moneyMinor(data.balances[key], data.balances.currency, data.balances.scale)}</dd></div>)}
-          </dl>}
           <MoneyList items={records(data)} empty="No commission transactions yet." />
           <PageControls data={data} page={entriesPage} setPage={setEntriesPage} />
         </>}</DataState>
       </PortalPanel>
-      <PortalPanel title="Settlements and financial statements">
+      <PortalPanel title="Settlement history">
         <DataState resource={settlements}>{data => <>
           <MoneyList items={records(data)} empty="No settlements yet." settlement />
           <PageControls data={data} page={settlementsPage} setPage={setSettlementsPage} />
@@ -399,13 +482,6 @@ export function EarnSection({ api, canWithdraw, Analytics, partnerId, canReadMet
           </p>)}
           {settlementsEnabled && canWithdraw && !readWithdrawal && <Withdrawal api={api} instructions={data?.withdrawal} onChange={refresh} />}
         </>}</DataState>
-        {settlements.data && <div className="ip-statement"><button className="px-button px-secondary" type="button" disabled={statement.busy} onClick={() => statement.run(async () => {
-          saveDownload(await api("/financial-statement", { format: "csv" }), "partner-financial-statement.csv");
-        })}><ArrowDownToLine size={15} aria-hidden="true" /> Download financial statement</button><ActionFeedback action={statement} /></div>}
-        {canWithdraw && readWithdrawal && <DataState resource={withdrawal}>{data => <>
-          <DestinationConfig config={data} save={saveSettlementDestination} onChange={withdrawal.reload} />
-          {settlementsEnabled && <Withdrawal api={api} instructions={data} onChange={refresh} />}
-        </>}</DataState>}
       </PortalPanel>
     </div>
     {Analytics && <div className="ip-proof"><Analytics partnerId={partnerId} /></div>}

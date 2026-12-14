@@ -16,6 +16,14 @@ export function PortalNotice({ title, children }) {
   </div>;
 }
 
+export function WorkspaceHeading({ title, children, action }) {
+  return <div className="ip-page-heading"><div><h2>{title}</h2><p>{children}</p></div>{action}</div>;
+}
+
+export function PortalEmpty({ title, children }) {
+  return <div className="ip-empty-state"><strong>{title}</strong>{children && <p>{children}</p>}</div>;
+}
+
 export function PortalStatus({ value }) {
   const tone = ["ACTIVE", "PAID", "SETTLED", "REDEEMED", "ACTIVATED", "CLEARED"].includes(value) ? "positive"
     : ["FAILED", "REVOKED", "CANCELLED", "EXPIRED"].includes(value) ? "muted" : "pending";
@@ -33,9 +41,12 @@ export function PortalTable({ title, columns, items, itemKey }) {
       <thead role="rowgroup"><tr role="row">{columns.map(column => <th key={column.name} role="columnheader" scope="col">{column.name}</th>)}</tr></thead>
       <tbody role="rowgroup">{items.map(item => <tr key={itemKey(item)} role="row">
         <th role="rowheader" scope="row">{columns[0].value(item)}</th>
-        {columns.slice(1).map(column => <td key={column.name} role="cell">
-          <span className="ip-card-label" aria-hidden="true">{column.name}</span><div>{column.value(item)}</div>
-        </td>)}
+        {columns.slice(1).map(column => {
+          const value = column.value(item);
+          return <td key={column.name} role="cell" data-empty={value === "—" ? "true" : undefined}>
+            <span className="ip-card-label" aria-hidden="true">{column.name}</span><div>{value}</div>
+          </td>;
+        })}
       </tr>)}</tbody>
     </table>
   </div>;

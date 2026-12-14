@@ -7,6 +7,16 @@ import { applicationPayload, estimateCommission, fragmentToken, isProvisioned, m
 import { promotionMayFallBack, validPromotion } from "../../../src/partners/experience/promotionQuote.js";
 import { partnerRequest } from "../../../src/partners/experience/transport.js";
 import { partnerPath, referralDestination, storefrontReferral } from "../../../src/partners/navigation.js";
+import { fundedAccountReference } from "../../../src/utils/fundedAccountReference.js";
+
+test("institutional account references use the current Trader code and never display the redemption ID", () => {
+  const accountId = "ACG-P-" + "A".repeat(32);
+  const account = { accountId, challengeType: "TWO_STEP", institutional: { displayName: "Example Academy" } };
+  assert.equal(fundedAccountReference({ ...account, platformAccountCode: "ACG-TC-123456789" }), "ACG-TC-123456789");
+  assert.equal(fundedAccountReference({ ...account, platformAccountCode: accountId }), "2-Step Challenge");
+  assert.equal(fundedAccountReference({ accountId }), "Challenge Account");
+  assert.equal(fundedAccountReference({ accountId: "ACG-" + "C".repeat(16) }), "ACG-" + "C".repeat(16));
+});
 
 test("referral redirects select the product and keep voucher credentials out of the landing URL", () => {
   const release = { publicPage: true, promotions: true, commerce: true };

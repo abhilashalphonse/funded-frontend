@@ -7,7 +7,7 @@ import { ActionFeedback, Brand, DataState, Feedback, Journey, PartnerHeader } fr
 import { useAction, useResource } from "./hooks.js";
 import { AgreementDocument } from "./Journeys.jsx";
 import PartnerMfa from "./Mfa.jsx";
-import { canReadAgreement, financialAmount, label, pathPart, portalPath, workspaceHref } from "./model.js";
+import { canReadAgreement, label, pathPart, portalPath, workspaceHref } from "./model.js";
 import { ClaimSection, EarnSection, PromoteSection } from "./PortalSections.jsx";
 import { partnerRequest } from "./transport.js";
 import "./institutional-portal.css";
@@ -42,44 +42,21 @@ function AgreementGate({ member, api, children }) {
   </section>;
 }
 
-function PortalOverview({ read, permissions, revision, promotionsEnabled }) {
-  const resource = useResource(read ? "overview:" + revision : null, read);
-  if (!read) return null;
-  return <section aria-label="Workspace overview">
-    <DataState resource={resource} loading="Loading workspace overview…">{metrics => {
-      const tiles = [
-        ["Available student benefits", permissions.has("CLAIM_READ") ? metrics?.availableStudentBenefits : null],
-        [promotionsEnabled ? "Active campaigns" : "Campaigns marked active", permissions.has("CAMPAIGN_READ") ? metrics?.activePromotions : null],
-        ["Referred revenue", permissions.has("FINANCE_READ") && metrics?.referredRevenue ? financialAmount(metrics.referredRevenue) : null],
-        ["Earned commission", permissions.has("FINANCE_READ") && metrics?.earnedCommission ? financialAmount(metrics.earnedCommission) : null],
-      ].filter(([, value]) => value != null);
-      return tiles.length > 0 && <dl className="ip-metrics">
-        {tiles.map(([title, value]) => <div key={title}><dt>{title}</dt><dd>{typeof value === "number" ? value.toLocaleString() : value}</dd></div>)}
-      </dl>;
-    }}</DataState>
-  </section>;
-}
-
-const workspaceIntros = {
-  claim: ["Student claims", "Manage allocations and follow each student’s progress."],
-  promote: ["Promote your institution", "Share referral links, approved campaigns and marketing assets."],
-  earn: ["Earnings", "Review referral activity, commission history and settlements."],
-};
-
 function Institution({ member, getAccessToken, tab, operations, proof, replaceTab, release }) {
-  const [overviewRevision, setOverviewRevision] = useState(0);
   const permissions = new Set(member.permissions ?? []);
   const permitted = tabs.filter(([, , permission]) => permissions.has(permission) || (permission === "CLAIM_READ" && permissions.has("STUDENT_INVITATION_MANAGE")));
   const active = permitted.some(([id]) => id === tab) ? tab : permitted[0]?.[0];
   const api = useCallback((path, options) => partnerRequest(portalPath(member.partnerId) + path, { ...options, getAccessToken }), [getAccessToken, member.partnerId]);
   const hasProof = permissions.has("PROOF_READ");
   const scopedOperations = useMemo(() => operations?.(member.partnerId), [operations, member.partnerId]);
-  const refreshOverview = () => setOverviewRevision(value => value + 1);
   const content = <div className="ip-layout" data-workflow={active}>
-    <div className="ip-toolbar">
+    <header className="ip-toolbar">
       <div className="ip-identity">
-        <Brand identity={member} />
-        <span className="ip-role">{label(member.role)}</span>
+        <div className="ip-identity-copy">
+          <h1>Partner Portal</h1>
+          <div className="ip-institution-name"><Brand identity={member} /></div>
+          <p>Institutional partnership <span aria-hidden="true">·</span> {label(member.role)}</p>
+        </div>
       </div>
       {permitted.length > 0 && <nav className="ip-nav" aria-label="Partner workspace">
         {permitted.map(([id, name, , Icon]) => <a key={id} href={workspaceHref(member.partnerId, id)} aria-current={id === active ? "page" : undefined} onClick={replaceTab ? event => {
@@ -88,26 +65,17 @@ function Institution({ member, getAccessToken, tab, operations, proof, replaceTa
           replaceTab(id);
         } : undefined}><Icon size={17} aria-hidden="true" />{name}</a>)}
       </nav>}
-    </div>
+    </header>
     <div className="ip-workspace">
-      <div className="ip-overview">
-        <header className="ip-workspace-heading">
-          <div className="ip-relief" aria-hidden="true" />
-          <div className="ip-heading-copy"><h1>Partner Portal</h1>
-            {active && <><h2>{workspaceIntros[active][0]}</h2><p>{workspaceIntros[active][1]}</p></>}
-          </div>
-        </header>
-        <PortalOverview read={scopedOperations?.readOverview} permissions={permissions} revision={overviewRevision} promotionsEnabled={release?.promotions === true} />
-      </div>
       {active === "claim" && <ClaimSection api={api} canManage={permissions.has("CLAIM_MANAGE") || permissions.has("STUDENT_INVITATION_MANAGE")}
-        claimsEnabled={release?.students !== false} onChanged={refreshOverview} />}
+        claimsEnabled={release?.students !== false} />}
       {active === "promote" && <PromoteSection api={api} canManage={permissions.has("CAMPAIGN_MANAGE")} operations={scopedOperations}
         Proof={hasProof ? proof?.ApprovedMarketingAssets : undefined}
         partnerId={member.partnerId} slug={member.slug} referralEnabled={release?.commerce === true} promotionsEnabled={release?.promotions === true} />}
       {active === "earn" && <EarnSection api={api} canWithdraw={permissions.has("WITHDRAWAL_REQUEST")} canReadMetrics={permissions.has("ANALYTICS_READ")}
         readWithdrawal={scopedOperations?.readWithdrawal} saveSettlementDestination={scopedOperations?.saveSettlementDestination}
         Analytics={permissions.has("ANALYTICS_READ") ? proof?.InstitutionalAchievements : undefined}
-        partnerId={member.partnerId} commissionEnabled={release?.commerce === true} settlementsEnabled={release?.settlements === true} onChanged={refreshOverview} />}
+        partnerId={member.partnerId} commissionEnabled={release?.commerce === true} settlementsEnabled={release?.settlements === true} />}
       {!active && <Feedback>No workspace sections are assigned to your membership.</Feedback>}
     </div>
   </div>;

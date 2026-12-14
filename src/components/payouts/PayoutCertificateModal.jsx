@@ -6,6 +6,7 @@ import InstantPayoutCertificate from "./InstantPayoutCertificate.jsx";
 import InstantCertificateActions from "./InstantCertificateActions.jsx";
 import { instantCertificateUrl } from "./instantWithdrawalPresentation.js";
 import { useAuth } from "../../AuthContext.jsx";
+import { fundedAccountReference } from "../../utils/fundedAccountReference.js";
 import { fetchPrivateProof, proofForPayout } from "../../partners/proof/api.js";
 import PrivateCertificate from "../../partners/proof/PrivateCertificate.jsx";
 
@@ -27,7 +28,7 @@ const paidDate = value => {
   }).format(date);
 };
 
-export default function PayoutCertificateModal({ payout, onClose }) {
+export default function PayoutCertificateModal({ payout, onClose, institutionalAccount }) {
   const certificateRef = useRef(null);
   const [qrReady, setQrReady] = useState(false);
   const { getAccessToken } = useAuth();
@@ -164,7 +165,7 @@ export default function PayoutCertificateModal({ payout, onClose }) {
 
           <div className="relative mt-12 grid gap-3 border-t border-white/[0.08] pt-6 sm:grid-cols-2 lg:grid-cols-4">
             {payout.awardedTo && <CertificateField label="Awarded to" value={payout.awardedTo} />}
-            <CertificateField label="Account" value={payout.accountId || "—"} />
+            <CertificateField label="Account" value={institutionalAccount ? fundedAccountReference(institutionalAccount) : payout.accountId || "—"} />
             <CertificateField label="Paid on" value={paidDate(payout.paidAt)} />
             <CertificateField label="Method" value={payout.method || "—"} />
             <CertificateField label="Payout ID" value={payout.payoutId || "—"} mono />

@@ -12,6 +12,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useAuth } from "../../AuthContext.jsx";
+import { fundedAccountReference, isInstitutionalAccount } from "../../utils/fundedAccountReference.js";
 import PayoutRequestModal from "./PayoutRequestModal.jsx";
 import SwiftQuoteResponse from "./SwiftQuoteResponse.jsx";
 import PayoutCertificateModal from "./PayoutCertificateModal.jsx";
@@ -808,7 +809,8 @@ export default function PayoutCenter({ account, savedDetails }) {
           </div>
 
           <div className="mt-5 divide-y divide-white/[0.06]">
-            <SnapshotRow label="Account" value={overview?.accountId || account.accountId || "—"} />
+            <SnapshotRow label="Account" value={isInstitutionalAccount(account)
+              ? fundedAccountReference(account) : overview?.accountId || account.accountId || "—"} />
             <SnapshotRow label="Account stage" value={String(overview?.accountStage || "—").replaceAll("_", " ")} />
             <SnapshotRow label="Realized profit" value={realized == null ? "—" : signedUsd(realized)} />
             <SnapshotRow label="Available now" value={available == null ? "—" : usd(available)} />
@@ -823,7 +825,8 @@ export default function PayoutCenter({ account, savedDetails }) {
       </div>
 
       {certificate && (
-        <PayoutCertificateModal payout={certificate} onClose={() => setCertificate(null)} />
+        <PayoutCertificateModal payout={certificate} institutionalAccount={isInstitutionalAccount(account) ? account : undefined}
+          onClose={() => setCertificate(null)} />
       )}
 
       {requestOpen && overview && (
