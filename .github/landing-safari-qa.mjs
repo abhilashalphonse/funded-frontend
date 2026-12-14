@@ -106,12 +106,17 @@ try {
     await new Promise(done => process.once('SIGINT', done));
   } else if (mobile) {
     const info = JSON.parse(exec('xcrun', ['simctl', 'list', 'devices', 'available', '-j']));
-    const runtimes = Object.keys(info.devices).filter(key => /\.iOS-/.test(key)).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+    const target = process.env.SAFARI_IOS_TARGET;
+    const runtimes = Object.keys(info.devices).filter(key => /\.iOS-/.test(key) && (!target || key.endsWith('iOS-' + target)))
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
     const devices = runtimes.flatMap(runtime => info.devices[runtime].filter(item => item.name.startsWith('iPhone')).map(device => ({ ...device, runtime })));
     const device = devices.find(item => item.state === 'Booted') ?? devices.find(item => /iPhone (16|17)$/.test(item.name)) ?? devices[0];
     assert.ok(device, 'No native iPhone simulator is available');
     console.log('Native simulator', device.name, device.runtime);
     if (device.state !== 'Booted') exec('xcrun', ['simctl', 'boot', device.udid]);
+    if (target) {
+      exec('open', ['-gj', '-a', join(process.env.DEVELOPER_DIR, 'Applications', 'Simulator.app'), '--args', '-CurrentDeviceUDID', device.udid]);
+    }
     const useDriver = process.env.SAFARI_NATIVE_DRIVER === '1';
     if (useDriver) {
       await startSafari({ browserName: 'safari', platformName: 'iOS', 'safari:useSimulator': true, 'safari:deviceUDID': device.udid });

@@ -41,6 +41,8 @@ jobs:
         env:
           SAFARI_PLATFORM: ${{ matrix.platform }}
           SAFARI_NATIVE_DRIVER: "1"
+          SAFARI_IOS_TARGET: "18-5"
+          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
         run: |
           cd "$RUNNER_TEMP/landing-qa"
           node landing-safari-qa.mjs "$RUNNER_TEMP/landing-safari-evidence"
