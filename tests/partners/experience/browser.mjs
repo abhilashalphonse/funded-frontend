@@ -14,6 +14,7 @@ const base = "http://" + host + ":" + port;
 process.env.VITE_SUPABASE_URL = base;
 process.env.VITE_SUPABASE_ANON_KEY = "local-contract-fixture-key";
 process.env.VITE_API_URL = base;
+process.env.VITE_INSTANT_STAGING_CHECKOUT = "true";
 const outputs = process.env.PARTNERS_EVIDENCE_DIR;
 const publicOnly = process.env.PARTNERS_BROWSER_SCOPE === "public";
 if (outputs) await mkdir(outputs, { recursive: true });
@@ -24,7 +25,7 @@ const server = await createServer({
     name: "partners-contract-fixture",
     configureServer(vite) {
       vite.middlewares.use((req, _res, next) => {
-        if (/^\/(?:partners\/[^?]+|fixture-payment|admin)(?:\?|$)/.test(req.url)) {
+        if (/^\/(?:partners\/[^?]+|fixture-payment|fixture-instant|admin)(?:\?|$)/.test(req.url)) {
           req.url = "/tests/partners/experience/fixture.html" + (req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "");
         }
         next();
@@ -228,6 +229,13 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     if (path === "/api/payments/partner-quotes") return expired ? error("PARTNER_CAMPAIGN_EXHAUSTED", "This offer is exhausted.", 409) : data(promotion, 201);
     if (path === "/api/payments/quote") return data({ amount: body.quoteId ? 40 : 50, currency: "USD", pricingVersion: "fixture-v1", ...(body.quoteId && { commerceQuote: promotion }) });
     if (path === "/api/payments/upi/quote") return data({ available: true, providerAmount: body.quoteId ? 3300 : 4000, quoteToken: "fixture-upi", expiresAt: Date.now() + 300000, ...(body.quoteId && { commerceQuote: promotion }) });
+    if (path === "/api/instant/checkout/quote") return data({ allocationUsd: 1000, accountCount: 1,
+      pricingVersion: "fixture-instant", termsDigest: digest, termsDocument: "Fixture Instant V5 terms.",
+      priceUsdCents: 2925, paymentMethod: "USDT_TRX" });
+    if (path === "/api/instant/checkout/orders") return post
+      ? data({ paymentId: "fixture-instant-order", amount: 29.25, currency: "USD", allocationUsd: 1000,
+        accountCount: 1, status: "WAITING", paymentMethod: "USDT_TRX" }, 201)
+      : data(null);
     return data({});
   });
   const page = await context.newPage();
@@ -629,6 +637,24 @@ try {
         assert.equal(await page.getByRole("button", { name: /Pay .* with UPI/ }).count(), 0);
         await page.getByRole("button", { name: "Accept current price" }).click();
         await page.getByRole("button", { name: /Pay .* with UPI/ }).waitFor();
+      });
+      await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
+        await page.goto(base + "/fixture-instant");
+        await page.getByText("Institutional discounts apply only to eligible Challenge products.", { exact: true }).waitFor();
+        assert.equal(tracked.some(call => call.path.endsWith("/checkout/quote") || call.path.endsWith("/partner-quotes")), false);
+        await page.getByRole("button", { name: "Review standard pricing" }).click();
+        const pay = page.getByRole("button", { name: /Pay .*29[.,]25.* with USDT TRC20/ });
+        await pay.waitFor();
+        await page.getByRole("checkbox", { name: /I accept the Instant V5 customer terms/ }).check();
+        const orderPath = "/api/instant/checkout/orders";
+        const placed = page.waitForResponse(item => new URL(item.url()).pathname === orderPath && item.request().method() === "POST");
+        await pay.click();
+        assert.equal((await placed).status(), 201);
+        const order = tracked.findLast(call => call.path === orderPath && call.method === "POST");
+        assert.equal(order.body.priceUsdCents, 2925);
+        assert.equal(order.body.referralRef, "fixture-referral");
+        assert.equal(order.body.quoteId, undefined);
+        assert.equal(tracked.some(call => call.path.endsWith("/partner-quotes")), false);
       });
 
       console.log(engine + " — passed");

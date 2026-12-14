@@ -452,7 +452,6 @@ function App() {
     return (
       <PaymentPage
         partnerReferral={activePartnerReferral}
-        instantPartnerCheckoutEnabled={release ? Boolean(release.promotions) : null}
         plan={selectedPlan}
         instantSelection={isInstantCheckout ? pendingInstant : undefined}
         onBack={() => {

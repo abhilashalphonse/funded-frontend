@@ -50,4 +50,8 @@ if (url.pathname === "/fixture-payment") {
   };
   content = <PaymentPage plan={plan} partnerReferral={{ campaignId: "fixture-campaign", attributionRef: "fixture-referral" }} />;
 }
+if (url.pathname === "/fixture-instant") {
+  content = <PaymentPage instantSelection={{ allocation: 1000, accountCount: 1 }}
+    partnerReferral={{ campaignId: "fixture-campaign", attributionRef: "fixture-referral" }} />;
+}
 createRoot(document.getElementById("root")).render(<AuthProvider>{content}</AuthProvider>);

@@ -334,7 +334,9 @@ function Campaigns({ api }) {
       const eligibleProducts = text(form, "eligibleProducts").split(/\r?\n/).filter(Boolean).map(line => {
         const [productType, productCode, ...sizes] = line.split(",").map(value => value.trim());
         const accountSizes = sizes.map(Number);
-        if (!["CHALLENGE", "INSTANT"].includes(productType) || !productCode || !accountSizes.length || accountSizes.some(size => !Number.isSafeInteger(size) || size <= 0)) throw new Error("Enter the product type, published code, and eligible account sizes on each line.");
+        if (productType !== "CHALLENGE" || !productCode || !accountSizes.length || accountSizes.some(size => !Number.isSafeInteger(size) || size <= 0)) {
+          throw new Error("Enter CHALLENGE, the published Challenge code, and eligible account sizes on each line.");
+        }
         return { productType, productCode, accountSizes };
       });
       return write(api, "/campaigns", { discountBps: number(form, "discountBps"), eligibleProducts, audience: form.get("audience"),
@@ -343,7 +345,7 @@ function Campaigns({ api }) {
         startsAt: iso(form, "startsAt"), endsAt: iso(form, "endsAt"), distributionMode: form.get("distributionMode"),
       });
     }}>
-      <Field label="Approved products (one line per product: TYPE, code, size, size)"><textarea name="eligibleProducts" required rows={3} /></Field>
+      <Field label="Eligible Challenges (one per line, e.g. CHALLENGE, 2step, 5000)"><textarea name="eligibleProducts" required rows={3} /></Field>
       <Input name="discountBps" label="Approved discount (basis points)" type="number" min="1" max="9999" />
       <Select name="audience" label="Audience" items={["VERIFIED_CUSTOMERS", "NEW_CUSTOMERS", "INSTITUTION_STUDENTS"]} />
       <Input name="quantity" label="Redemption capacity" type="number" min="1" max="1000000" />

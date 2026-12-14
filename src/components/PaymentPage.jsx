@@ -790,8 +790,8 @@ function InstantPaymentForm({ quote, email, sending, error, onSubmit, onRefreshQ
   </CheckoutCard>;
 }
 
-function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard, promotion, referralRef, onPromotionFailure }) {
-  const checkout = useInstantCheckout({ ...selection, ...(promotion && { quoteId: promotion.quoteId }), ...(referralRef && { referralRef }), onPromotionFailure });
+function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard, referralRef }) {
+  const checkout = useInstantCheckout({ ...selection, referralRef });
   const { view, order } = checkout;
   let payment;
   if (!selection) {
@@ -802,8 +802,6 @@ function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard, promo
     payment = <CheckoutCard><h2 className="text-xl font-semibold text-white">Sign in to continue</h2><p className="mt-2 text-sm text-zinc-400">Sign in or create an ACG Funded account to complete your Instant order.</p><div className="mt-4"><PaymentButton onClick={onSignIn}>Sign in or create an account</PaymentButton></div></CheckoutCard>;
   } else if (order) {
     payment = <InstantPaymentStatus checkout={checkout} onDashboard={onDashboard} />;
-  } else if (promotion && view.quote && (view.quote.commerceQuote?.quoteId !== promotion.quoteId || view.quote.priceUsdCents !== promotion.price.amountMinor)) {
-    payment = <CheckoutCard><p role="alert">The payment quote could not be matched to the institutional offer.</p></CheckoutCard>;
   } else if (view.quote) {
     payment = <InstantPaymentForm key={[view.quote.termsDigest, view.quote.pricingVersion, view.quote.priceUsdCents, view.quote.upiQuote?.quoteToken].join(":")} quote={view.quote} email={user.email || ""} sending={checkout.sending} error={checkout.error} onSubmit={checkout.submit} onRefreshQuote={checkout.refreshQuote} />;
   } else if (view.status === "error") {
@@ -813,13 +811,13 @@ function InstantCheckout({ selection, user, onSignIn, onBack, onDashboard, promo
   }
   return <CheckoutLayout
     instant onBack={onBack} onSignIn={onSignIn} userEmail={user?.email || ""}
-    summary={<>{promotion && !order && <PromotionSummary quote={promotion} />}<InstantOrderSummary selection={selection} quote={view.quote} order={order} user={user} /></>}
+    summary={<InstantOrderSummary selection={selection} quote={view.quote} order={order} user={user} />}
     payment={payment}
   />;
 }
 
 
-export default function PaymentPage({ instantSelection, partnerReferral, instantPartnerCheckoutEnabled, ...props }) {
+export default function PaymentPage({ instantSelection, partnerReferral, ...props }) {
   const { user, getAccessToken } = useAuth();
   const isInstant = instantSelection !== undefined;
   const referral = partnerReferral === undefined ? props.plan?.partnerReferral : partnerReferral;
@@ -847,8 +845,8 @@ export default function PaymentPage({ instantSelection, partnerReferral, instant
     return () => controller.abort();
   }, [recoveryKey, retryRecovery, getAccessToken]);
   const render = context => isInstant
-    ? <InstantCheckout key={JSON.stringify([user?.id, instantSelection, context.promotion?.quoteId, context.confirmStandard])}
-        selection={instantSelection} user={user} {...props} {...context} />
+    ? <InstantCheckout key={JSON.stringify([user?.id, instantSelection, context.confirmStandard])}
+        selection={instantSelection} user={user} {...props} referralRef={context.referralRef} />
     : <ChallengeCheckout key={context.promotion?.quoteId || (context.confirmStandard ? "confirmed-standard" : undefined)} {...props} {...context} />;
   if (!referral || !product || returningPayment || (isInstant && !instantCheckoutEnabled)) return render({});
   if (recoveryKey && recovery?.key !== recoveryKey) return <CheckoutCard><p role="status">Checking for an existing Instant order…</p></CheckoutCard>;
@@ -857,12 +855,9 @@ export default function PaymentPage({ instantSelection, partnerReferral, instant
     <p role="alert">{recovery.error.message}</p>
     <PaymentButton onClick={() => { setRecovery(null); setRetryRecovery(value => value + 1); }}>Retry order lookup</PaymentButton>
   </CheckoutCard>;
-  if (isInstant && referral.campaignId && instantPartnerCheckoutEnabled == null) {
-    return <CheckoutCard><p role="status">Checking offer availability…</p></CheckoutCard>;
-  }
-  const availableReferral = isInstant && referral.campaignId && !instantPartnerCheckoutEnabled
+  const availableReferral = isInstant && referral.campaignId
     ? { ...referral, unavailable: {
-      code: "PARTNER_PRODUCT_CLOSED", message: "Institutional promotions for Instant Accounts are currently unavailable.",
+      code: "PARTNER_INSTANT_PROMOTION_UNAPPROVED", message: "Institutional discounts apply only to eligible Challenge products.",
     } }
     : referral;
   return <PromotionBoundary key={JSON.stringify([user?.id, availableReferral.campaignId, availableReferral.voucherCode, product])}
