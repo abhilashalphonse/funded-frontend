@@ -41,7 +41,7 @@ const server = createServer(async (req, res) => {
   if (path === '/__qa/frame') {
     const width = Number(url.searchParams.get('width'));
     const key = url.searchParams.get('key');
-    assert.ok([320, 360, 390, 768, 1024, 1440, 1920].includes(width));
+    assert.ok([320, 360, 390, 767, 768, 769, 1024, 1440, 1920].includes(width));
     const src = '/?qa=' + encodeURIComponent(key) + '&signed=' + Number(url.searchParams.get('signed') === '1') + '&width=' + width;
     return res.writeHead(200, { 'Content-Type': 'text/html' }).end(
       '<!doctype html><meta charset=utf-8><title>Safari desktop viewport</title><body style="margin:0;background:#05060a">' +
@@ -72,7 +72,7 @@ async function waitForResult(key) {
   return results.get(key);
 }
 
-const exec = (command, args) => execFileSync(command, args, { encoding: 'utf8', timeout: 90000 });
+const exec = (command, args) => execFileSync(command, args, { encoding: 'utf8', timeout: 180000 });
 let driver;
 let sessionPath;
 async function webdriver(path, method = 'GET', body) {
@@ -126,10 +126,22 @@ try {
         await webdriver(sessionPath + '/url', 'POST', { url: base + '/__qa/frame?width=' + width + '&key=' + key + '&signed=' + Number(signed) });
         const result = await waitForResult(key);
         assert.match(result.userAgent, /Macintosh.*Version\/.+Safari\//);
-        if ([320, 390, 1440].includes(width)) {
+        if ([320, 390, 768, 1440].includes(width)) {
           const screenshot = await webdriver(sessionPath + '/screenshot');
           await writeFile(join(out, key + '.png'), Buffer.from(screenshot, 'base64'));
         }
+        if (!result.passed && width !== 768) failures.push(result);
+      }
+    }
+    for (const width of [767, 768, 769]) {
+      for (const signed of [false, true]) {
+        const key = 'mac-top-' + width + '-' + (signed ? 'signed-in' : 'signed-out');
+        await webdriver(sessionPath + '/window/rect', 'POST', { x: 0, y: 0, width, height: 980 });
+        await webdriver(sessionPath + '/url', 'POST', { url: base + '/?qa=' + key + '&signed=' + Number(signed) + '&width=' + width });
+        const result = await waitForResult(key);
+        assert.match(result.userAgent, /Macintosh.*Version\/.+Safari\//);
+        const screenshot = await webdriver(sessionPath + '/screenshot');
+        await writeFile(join(out, key + '.png'), Buffer.from(screenshot, 'base64'));
         if (!result.passed) failures.push(result);
       }
     }

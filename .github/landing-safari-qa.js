@@ -32,8 +32,15 @@
     const launcher = findButton(nav, 'Open ACG Support');
     assert(launcher && getComputedStyle(launcher).position !== 'fixed', 'Support launcher is docked in navigation');
     const menu = findButton(nav, 'Toggle navigation menu');
+    const responsive = () => ({
+      inner: innerWidth, client: document.documentElement.clientWidth, desktopQuery: matchMedia('(min-width: 48rem)').matches,
+      overflow: document.body.style.overflow, expanded: menu?.getAttribute('aria-expanded'), panel: Boolean(document.querySelector('#landing-mobile-menu')),
+    });
+    result.responsive = { initial: responsive() };
     if (menu) {
       menu.click();
+      await sleep(150);
+      result.responsive.opened = responsive();
       const panel = await wait(() => document.querySelector('#landing-mobile-menu'), 'Mobile menu opens');
       assert(visible(panel) && main.inert, 'Mobile menu opens and isolates the main page');
       assert(findButton(panel, signed ? 'Dashboard' : 'Sign In'), 'Expected account state');
