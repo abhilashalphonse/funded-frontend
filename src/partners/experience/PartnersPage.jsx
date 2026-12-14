@@ -4,6 +4,7 @@ import logo from "../../assets/ACG.png";
 import architecture from "../../assets/partners-architecture.webp";
 import Footer from "../../components/ui/Footer.jsx";
 import { fetchPartnerProgrammes, submitPartnerApplication } from "../api.js";
+import { forgetReferral, persistedReferral } from "../navigation.js";
 import { ActionFeedback, Feedback, Field } from "./components.jsx";
 import { countryOptions } from "./countries.js";
 import { useAction, useResource } from "./hooks.js";
@@ -293,6 +294,7 @@ export default function PartnersPage({ portalEnabled = true, commissionEnabled =
   useLandingMetadata();
   const catalogue = useResource("public-programmes", fetchPartnerProgrammes);
   const [selection, setSelection] = useState(null);
+  const [referralSaved, setReferralSaved] = useState(() => Boolean(persistedReferral()));
   const offered = catalogue.data?.programmes;
   const rate = catalogue.data?.referralCommissionBps;
   const ready = Array.isArray(offered) && rate === 3000;
@@ -325,6 +327,9 @@ export default function PartnersPage({ portalEnabled = true, commissionEnabled =
         </Feedback>
       </section>}
     </main>
+    {referralSaved && <div className="pl-wrap">
+      <button className="pl-text-link" type="button" onClick={() => { forgetReferral(); setReferralSaved(false); }}>Clear saved referral on this browser</button>
+    </div>}
     <Footer homeHref="/" />
   </div>;
 }

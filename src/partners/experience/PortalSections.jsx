@@ -1,6 +1,7 @@
 import { useCallback, useId, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowRight, Copy, Link2, Mail } from "lucide-react";
 import { PortalPanel, PortalNotice, PortalSelect, PortalStatus, PortalTable } from "./PortalUI.jsx";
+import AcquisitionFunnel from "./AcquisitionFunnel.jsx";
 import { ActionFeedback, CopyLink, DataState, Facts, Feedback, Field } from "./components.jsx";
 import { saveDownload, useAction, useResource } from "./hooks.js";
 import { dateTime, financialAmount, label, minorUnits, moneyMinor, parseRoster, pathPart, records, safeLink } from "./model.js";
@@ -345,8 +346,8 @@ function DestinationConfig({ config, save, onChange }) {
 
 export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, canReadMetrics, readWithdrawal, saveSettlementDestination, commissionEnabled, settlementsEnabled, onChanged }) {
   const statement = useAction();
-  const readMetrics = useCallback(signal => api("/commerce-metrics", { signal }), [api]);
-  const metrics = useResource(canReadMetrics ? "commerce-metrics" : null, readMetrics);
+  const readFunnel = useCallback(({ from, to, signal }) =>
+    api("/acquisition-funnel?" + new URLSearchParams({ from, to }), { signal }), [api]);
   const withdrawal = useResource(canWithdraw && readWithdrawal ? "withdrawal-destinations" : null, readWithdrawal);
   const [entriesPage, setEntriesPage] = useState(1);
   const [settlementsPage, setSettlementsPage] = useState(1);
@@ -388,12 +389,7 @@ export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, ca
         </>}</DataState>}
       </PortalPanel>
     </div>
-    {canReadMetrics && <PortalPanel title="Referral performance">
-      <DataState resource={metrics}>{data => <Facts facts={[
-        ["Referred revenue", moneyMinor(data.grossRevenueMinor, data.currency)],
-        ["Confirmed orders", data.confirmedOrders], ["Acquired customers", data.acquiredCustomers],
-      ]} />}</DataState>
-    </PortalPanel>}
+    {canReadMetrics && <AcquisitionFunnel read={readFunnel} />}
     {Analytics && <div className="ip-proof"><Analytics partnerId={partnerId} /></div>}
     {Assets && <div className="ip-proof"><Assets partnerId={partnerId} /></div>}
   </div>;

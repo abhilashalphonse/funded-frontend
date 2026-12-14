@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createServer } from "vite";
@@ -52,8 +53,9 @@ function session(aal) {
     refresh_token: "fixture-refresh", expires_at: expiry, expires_in: 3600, token_type: "bearer", user };
 }
 
-async function setup(browser, { mobile = false, aal, locked = false, enroll = false, readOnly = false, programsOff = false, expired = false, allProgrammes = false, viewport, portalMode = "" } = {}) {
-  const context = await browser.newContext({ viewport: viewport ?? (mobile ? { width: 390, height: 844 } : { width: 1440, height: 1024 }), isMobile: mobile, hasTouch: mobile, acceptDownloads: true });
+async function setup(browser, { mobile = false, aal, locked = false, enroll = false, readOnly = false, programsOff = false, expired = false, allProgrammes = false, viewport, portalMode = "", persistent } = {}) {
+  const options = { viewport: viewport ?? (mobile ? { width: 390, height: 844 } : { width: 1440, height: 1024 }), isMobile: mobile, hasTouch: mobile, acceptDownloads: true };
+  const context = persistent ? await browser.launchPersistentContext(persistent, { ...options, headless: true }) : await browser.newContext(options);
   const errors = [];
   const tracked = [];
   let statusReads = 0;
@@ -117,7 +119,18 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
     if (path === "/auth/v1/factors/fixture-factor/verify") return route.fulfill({ json: session("aal2") });
     if (path === "/api/partners/release") return data({
       publicPage: true, applications: true, admin: true, portal: true, activation: true, students: true,
-      promotions: false, commerce: false, settlements: false, certificates: true,
+      promotions: false, commerce: portalMode === "referral-on", settlements: false, certificates: true,
+    });
+    if (path === "/api/partners/referrals/redesign-fixture") return data({ partner: brand, campaigns: [],
+      ...(post && { attributionRef: "consented-fixture-referral", expiresAt: future }),
+    });
+    if (path === "/api/partners/referral-registration") return data({ status: "ATTRIBUTED" });
+    if (path.endsWith("/acquisition-funnel")) return data({
+      commerce: { currency: "USD", revenueMinor: "35000", earnedMinor: "10500", exclusiveRevenueMinor: "0" },
+      sources: [{ source: "REFERRAL", visitors: 20, customers: 5, trials: 2, institutional: 0, traded: 3,
+        checkout: 4, firstPaid: 2, repeat: 1, registrationBps: 2500, firstPaidBps: 4000, repeatBps: 5000 },
+      { source: "STUDENT", visitors: null, customers: 4, trials: 0, institutional: 4, traded: 1,
+        checkout: 1, firstPaid: 1, repeat: 0, registrationBps: null, firstPaidBps: 2500, repeatBps: 0 }],
     });
     if (path === "/api/partners/programmes") return programsOff
       ? error("PARTNERS_UNAVAILABLE", "This partner feature is unavailable.")
@@ -352,6 +365,35 @@ try {
         continue;
       }
 
+      if (!mobile) {
+        const profile = await mkdtemp(join(tmpdir(), "acg-referral-browser-"));
+        try {
+          await useCase(browserType, { persistent: profile, portalMode: "referral-on" }, async ({ page, tracked }) => {
+            await page.goto(base + "/r/redesign-fixture");
+            await page.getByRole("button", { name: "Continue without saving referral" }).click();
+            await page.waitForURL(base + "/");
+            assert.equal(tracked.filter(call => call.method === "POST" && call.path.startsWith("/api/partners/referrals/")).length, 0);
+            await page.goto(base + "/r/redesign-fixture");
+            await page.getByRole("button", { name: "Allow referral storage and continue" }).click();
+            await page.waitForURL(base + "/");
+            const consent = tracked.find(call => call.method === "POST" && call.path.startsWith("/api/partners/referrals/"));
+            assert.equal(consent.body.consent, true);
+            assert.match(consent.body.browserId, /^[a-f0-9-]{36}$/);
+            assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("acg:partners-referral-v2")).attributionRef), "consented-fixture-referral");
+          });
+          await useCase(browserType, { persistent: profile, portalMode: "referral-on", aal: "aal2" }, async ({ page, tracked }) => {
+            const registration = page.waitForResponse(item => item.url().endsWith("/api/partners/referral-registration"));
+            await page.goto(base + "/auth/callback");
+            assert.equal((await registration).status(), 200);
+            assert.equal(tracked.find(call => call.path.endsWith("/referral-registration")).body.referralRef, "consented-fixture-referral");
+            assert.ok(tracked.find(call => call.path.endsWith("/referral-registration")).headers.authorization);
+            await page.goto(base + "/partners");
+            await page.getByRole("button", { name: "Clear saved referral on this browser" }).click();
+            assert.equal(await page.evaluate(() => localStorage.getItem("acg:partners-referral-v2")), null);
+          });
+        } finally { await rm(profile, { recursive: true, force: true, maxRetries: 3 }); }
+      }
+
       console.log(engine + " — invitation MFA, scoped workspace tabs and returning session");
       await useCase(browser, { mobile, aal: "aal1", locked: true }, async ({ page, tracked }) => {
         await page.goto(base + "/partners/invitations#token=" + partnerToken);
@@ -432,6 +474,17 @@ try {
         await page.getByText("New earnings and withdrawals are paused", { exact: true }).waitFor();
         await page.getByText("fixture-ledger", { exact: true }).waitFor();
         await page.getByText("No approved assets on this page.").waitFor();
+        const funnel = page.getByRole("region", { name: "Acquisition funnel" });
+        await funnel.getByRole("heading", { name: "Referral links" }).waitFor();
+        const today = new Date();
+        today.setUTCDate(today.getUTCDate() - 3);
+        const from = today.toISOString().slice(0, 10);
+        await funnel.getByLabel("From").fill(from);
+        const refreshed = page.waitForResponse(item => item.url().includes("/acquisition-funnel?from=" + from));
+        await funnel.getByRole("button", { name: "Apply dates" }).click();
+        assert.equal((await refreshed).status(), 200);
+        await funnel.getByRole("heading", { name: "Institutional student claims" }).waitFor();
+        if (outputs) await funnel.screenshot({ path: join(outputs, "acquisition-" + engine + ".png"), animations: "disabled" });
         assert.equal(await page.getByRole("button", { name: "Request withdrawal" }).count(), 0);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await screenshot(page, "portal-earn-" + engine + ".png");
@@ -532,6 +585,11 @@ try {
         await page.getByText("Invite a preapproved partner", { exact: true }).waitFor();
         await section("certificates", "Payout proof");
         await page.getByRole("heading", { name: "Certificate oversight" }).waitFor();
+        await section("analytics", "Analytics");
+        const adminFunnel = page.getByRole("region", { name: "Acquisition funnel" });
+        await adminFunnel.getByRole("heading", { name: "Referral links" }).waitFor();
+        assert.ok(tracked.some(call => call.path.startsWith("/api/admin/partners/") && call.path.endsWith("/acquisition-funnel")));
+        if (outputs) await adminFunnel.screenshot({ path: join(outputs, "admin-acquisition-" + engine + ".png"), animations: "disabled" });
         await section("students", "Student allocations");
         await page.getByText("Prepare a student allocation", { exact: true }).click();
         const allocation = page.locator("form").filter({ has: page.getByRole("button", { name: "Create student allocation" }) });

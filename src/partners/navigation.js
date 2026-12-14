@@ -2,7 +2,8 @@ import { fragmentToken } from "./experience/model.js";
 
 const returnKey = "acg:partners-auth-return";
 const credentialKey = "acg:partners-credential";
-const referralKey = "acg:partners-referral";
+const referralKey = "acg:partners-referral-v2";
+const offerKey = "acg:partners-selected-offer";
 const claimPaths = new Set(["/partners/invitations", "/partners/claims"]);
 const isoId = /^[a-f0-9-]{36}$/i;
 
@@ -24,7 +25,7 @@ function readSlot(key) {
     if (item && Date.parse(item.expiresAt) > Date.now()) return item;
     if (item) sessionStorage.removeItem(key);
   } catch {
-    sessionStorage.removeItem(key);
+    // An unreadable slot cannot be used for navigation.
   }
   return null;
 }
@@ -66,11 +67,48 @@ export function partnerReturn() {
 }
 
 export const clearPartnerReturn = () => sessionStorage.removeItem(returnKey);
-export const clearReferral = () => sessionStorage.removeItem(referralKey);
-export const savedReferral = () => readSlot(referralKey);
-export function saveReferral(referral) {
-  if (typeof referral?.attributionRef !== "string" || !(Date.parse(referral.expiresAt) > Date.now())) return;
-  sessionStorage.setItem(referralKey, JSON.stringify(referral));
+export function clearReferral() {
+  try { sessionStorage.removeItem(offerKey); } catch { /* Storage is unavailable. */ }
+}
+
+export function persistedReferral() {
+  try {
+    const referral = JSON.parse(localStorage.getItem(referralKey));
+    if (referral && Date.parse(referral.expiresAt) > Date.now()) return referral;
+    if (referral) localStorage.removeItem(referralKey);
+  } catch {
+    // Storage can be blocked by browser privacy settings.
+  }
+  return null;
+}
+
+export function forgetReferral() {
+  try { localStorage.removeItem(referralKey); } catch { /* Storage is unavailable. */ }
+}
+
+export function saveReferralAttribution({ attributionRef, expiresAt }) {
+  if (typeof attributionRef !== "string" || !(Date.parse(expiresAt) > Date.now())) return false;
+  try {
+    if (!persistedReferral()) localStorage.setItem(referralKey, JSON.stringify({ attributionRef, expiresAt }));
+    return true;
+  } catch { return false; }
+}
+
+export function savedReferral() {
+  const referral = persistedReferral();
+  const offer = readSlot(offerKey);
+  if (!referral && !offer) return null;
+  return { ...offer, attributionRef: referral?.attributionRef };
+}
+
+export function saveReferral(offer) {
+  clearReferral();
+  if (!offer?.campaignId) return;
+  try {
+    sessionStorage.setItem(offerKey, JSON.stringify({
+      ...offer, expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+    }));
+  } catch { /* Storage is unavailable. */ }
 }
 
 export function publicVerificationId(pathname) {

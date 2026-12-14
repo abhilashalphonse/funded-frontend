@@ -1,0 +1,38 @@
+.paf {
+  background: var(--px-surface);
+  border: 1px solid var(--px-border);
+  border-radius: 18px;
+  min-width: 0;
+  padding: clamp(16px, 2.4vw, 28px);
+}
+.paf-heading { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
+.paf-heading h3 { display: flex; align-items: center; gap: 9px; font-size: clamp(1.07rem, 2vw, 1.4rem); }
+.paf-heading h3 svg { color: #d4af37; flex: none; }
+.paf-heading p, .paf-cohort-heading p { margin: 5px 0 0; font-size: .82rem; }
+.paf-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-width: 0; }
+.paf-filter label { display: grid; gap: 4px; color: var(--px-muted); font-size: .75rem; min-width: 0; }
+.paf-filter input {
+  border-radius: 8px; min-height: 44px; padding: 6px 9px; max-width: 100%; color: var(--px-ink);
+  background: var(--px-black); border: 1px solid #52525b; color-scheme: dark;
+}
+.paf-finance, .paf-cohorts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.paf-finance { margin-bottom: 12px; }
+.paf-finance > div, .paf-cohort { border: 1px solid var(--px-border); border-radius: 12px; padding: 15px; background: rgb(255 255 255 / 4%); min-width: 0; }
+.paf-finance dt { font-size: .8rem; color: var(--px-muted); }
+.paf-finance dd { font-size: clamp(1.15rem, 2.5vw, 1.8rem); margin-block: 4px; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.paf-finance span, .paf-paths dt { font-size: .73rem; color: var(--px-muted); }
+.paf-cohort-heading h4 { font-size: 1rem; font-weight: 650; color: var(--px-ink); }
+.paf-stages { margin: 14px 0 0; }
+.paf-stages > div { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding-block: 9px; border-top: 1px solid var(--px-border); font-size: .83rem; }
+.paf-stages dd { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.paf-stages dd span { padding: 2px 6px; min-width: 47px; text-align: center; border-radius: 999px; background: #d4af3721; color: #f0da96; font-size: .73rem; white-space: nowrap; }
+.paf-paths { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; border-top: 1px solid var(--px-border); padding-top: 12px; }
+.paf-paths dd { margin-top: 4px; }
+.paf :is(dd, input) { font-variant-numeric: tabular-nums; }
+.paf-method { margin-top: 12px; font-size: .8rem; }
+.paf-method summary { display: inline-flex; gap: 6px; align-items: center; padding: 8px 0; cursor: pointer; }
+.paf-method p { margin-top: 6px; }
+@media (max-width: 740px) {
+  .paf-cohorts { grid-template-columns: minmax(0,1fr); }
+  .paf-filter input { font-size: 1rem; }
+}

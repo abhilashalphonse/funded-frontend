@@ -828,6 +828,11 @@ export default function PaymentPage({ instantSelection, partnerReferral, instant
     : props.plan && { productType: "CHALLENGE", challengeDefinition: props.plan.challengeDefinition, commercialConfig: props.plan.commercialConfig },
     [isInstant, instantSelection, props.plan]);
   const returningPayment = new URLSearchParams(window.location.search).has("payment");
+  useEffect(() => {
+    if (!isInstant || !instantSelection || !user?.id || returningPayment) return;
+    void trackEvent("checkout_viewed", { productType: "INSTANT", allocation: instantSelection.allocation,
+      accountCount: instantSelection.accountCount }, { getAccessToken, entryIntent: "paid" });
+  }, [getAccessToken, instantSelection, isInstant, returningPayment, user?.id]);
   const recoveryKey = isInstant && instantSelection && referral?.campaignId && user?.id && instantCheckoutEnabled
     ? JSON.stringify([user.id, instantSelection.allocation, instantSelection.accountCount]) : null;
   const [recovery, setRecovery] = useState(null);
@@ -950,8 +955,8 @@ function ChallengeCheckout({ plan, onBack = () => {}, onHome = () => {}, onDashb
       step: plan?.challengeDefinition?.step,
       accountSize: plan?.challengeDefinition?.accountSize,
       amount: plan?.pricingPreview?.finalPrice ?? 0,
-    }, { entryIntent: "paid" });
-  }, [hasPlan, plan]);
+    }, { ...(user?.id && { getAccessToken }), entryIntent: "paid" });
+  }, [getAccessToken, hasPlan, plan, user?.id]);
 
   if (!hasPlan && returningPayment) return <PaymentReturn onHome={onHome} onDashboard={onDashboard} onSetupAccount={onSetupAccount} isAuthenticated={Boolean(user)} email={email || window.sessionStorage.getItem("acg:lastCheckoutEmail") || ""} />;
   if (!hasPlan) return null;

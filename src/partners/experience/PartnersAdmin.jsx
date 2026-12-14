@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import AcquisitionFunnel from "./AcquisitionFunnel.jsx";
 import { ArrowLeft, ArrowRight, Plus, RefreshCw } from "lucide-react";
 import { Kpi } from "../../components/admin/AdminMetrics.jsx";
 import { Applications, PartnerBadge, ProvisionDrawer, Registry } from "./PartnersAdminOverview.jsx";
@@ -236,12 +237,16 @@ function CommissionLedger({ partnerId, read }) {
 
 function Analytics({ partnerId, extras }) {
   const read = useCallback(signal => extras.readAnalytics(partnerId, { signal }), [extras, partnerId]);
+  const readFunnel = useCallback(options => extras.readFunnel(partnerId, options), [extras, partnerId]);
   const resource = useResource(partnerId, read);
-  return <DataState resource={resource}>{metrics => <Facts facts={[
+  return <div className="px-stack">
+    {extras.readFunnel && <AcquisitionFunnel read={readFunnel} />}
+    <DataState resource={resource}>{metrics => <Facts facts={[
     ["Student accounts activated", metrics.accountsActivated], ["Phase 1 completed", metrics.phase1Completed],
     ["Phase 2 completed", metrics.phase2Completed], ["Funded-stage accounts", metrics.fundedStageAccounts],
     ["Students receiving first payout", metrics.studentsReceivingFirstPayout], ["Approved certificates", metrics.approvedCertificatesAvailable],
-  ]} />}</DataState>;
+    ]} />}</DataState>
+  </div>;
 }
 
 function Students({ api, extras, partnerId }) {

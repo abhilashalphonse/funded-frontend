@@ -11,7 +11,8 @@ import AdminDashboard from "./components/admin/AdminDashboard.jsx";
 import LegalPage, { getLegalPage } from "./components/ui/LegalPage.jsx";
 import RulesPage from "./components/ui/RulesPage.jsx";
 import PartnerRoutes, { partnerProof, usePartnerAdminExtras, usePartnerRelease, usePersonalPartnerLink } from "./partners/PartnerRoutes.jsx";
-import { clearPartnerReturn, clearReferral, partnerPath, partnerReturn, savedReferral } from "./partners/navigation.js";
+import { clearPartnerReturn, clearReferral, partnerPath, partnerReturn, persistedReferral, savedReferral } from "./partners/navigation.js";
+import { partnerRequest } from "./partners/api.js";
 import { captureAttribution, getAnalyticsSessionId, getAttribution, trackEvent } from "./utils/analytics.js";
 
 import { INSTANT_PREVIEW_TIERS, INSTANT_PREVIEW_QUANTITIES, instantAccountsVisible } from "./utils/instantPreview.js";
@@ -148,6 +149,18 @@ function App() {
     ? new URLSearchParams(window.location.search).get("email") || window.sessionStorage.getItem("acg:lastCheckoutEmail") || ""
     : "";
   const authEmailHint = ["dashboard", "payment", "claim-purchase"].includes(postAuthScreen) ? checkoutEmailHint : "";
+
+  useEffect(() => {
+    const referralRef = persistedReferral()?.attributionRef;
+    if (!user?.id || !referralRef || release?.commerce !== true) return;
+    const controller = new AbortController();
+    void partnerRequest("/referral-registration", {
+      method: "POST", body: { referralRef }, getAccessToken, signal: controller.signal,
+    }).catch(() => {
+      // The next authenticated visit or checkout can retry against the same reference.
+    });
+    return () => controller.abort();
+  }, [getAccessToken, release?.commerce, user?.id]);
 
   useEffect(() => {
     if (!destination) captureAttribution();

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { useCallback } from "react";
 import { AuthProvider, useAuth } from "../../../src/AuthContext.jsx";
 import AdminDashboard from "../../../src/components/admin/AdminDashboard.jsx";
-import { partnerProof } from "../../../src/partners/PartnerRoutes.jsx";
+import { partnerProof, usePartnerAdminExtras } from "../../../src/partners/PartnerRoutes.jsx";
 import { partnerRequest } from "../../../src/partners/api.js";
 import PaymentPage from "../../../src/components/PaymentPage.jsx";
 import { PartnerInvitationPage, PartnerPortal, PartnersPage, StudentClaimPage } from "../../../src/partners/experience/index.jsx";
@@ -34,7 +34,14 @@ export function PortalFixture() {
 if (parts[2] === "portal") content = <PortalFixture />;
 if (parts[2] === "claims") content = <StudentClaimPage />;
 if (parts[2] === "invitations") content = <PartnerInvitationPage />;
-if (url.pathname === "/admin") content = <AdminDashboard partnersEnabled partnerFlags={{ admin: true, activation: true, students: true, promotions: false, commerce: false, settlements: false }} partnerProof={partnerProof} />;
+function AdminFixture() {
+  const { getAccessToken } = useAuth();
+  const extras = usePartnerAdminExtras(getAccessToken);
+  return <AdminDashboard partnersEnabled partnerFlags={{ admin: true, activation: true, students: true, promotions: false, commerce: false, settlements: false }}
+    partnerProof={partnerProof} partnerAdminExtras={extras} />;
+}
+
+if (url.pathname === "/admin") content = <AdminFixture />;
 if (url.pathname === "/fixture-payment") {
   const plan = {
     challengeDefinition: { step: "2step", accountSize: 5000, rules: DEFAULT_RULES["2step"] },

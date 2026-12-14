@@ -40,6 +40,7 @@ export function usePartnerAdminExtras(getAccessToken) {
     readDistribution: (partnerId, { page, signal }) => partnerRequest(`/${encodeURIComponent(partnerId)}/distribution?page=${page}`, { getAccessToken, scope: "admin", signal }),
     readCommissionLedger: (partnerId, { page, signal }) => partnerRequest(`/${encodeURIComponent(partnerId)}/commission-ledger?page=${page}`, { getAccessToken, scope: "admin", signal }),
     readAnalytics: (partnerId, { signal }) => partnerRequest(`/${encodeURIComponent(partnerId)}/institutional-analytics`, { getAccessToken, scope: "admin", signal }),
+    readFunnel: (partnerId, { from, to, signal }) => partnerRequest(`/${encodeURIComponent(partnerId)}/acquisition-funnel?` + new URLSearchParams({ from, to }), { getAccessToken, scope: "admin", signal }),
   }), [getAccessToken]);
 }
 

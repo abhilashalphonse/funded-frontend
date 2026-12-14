@@ -3,6 +3,7 @@ import { Brand, DataState, Facts, Feedback, Journey } from "./components.jsx";
 import { useResource } from "./hooks.js";
 import { dateTime, label, moneyMinor, pathPart } from "./model.js";
 import { partnerRequest } from "./transport.js";
+import { forgetReferral, persistedReferral, saveReferralAttribution } from "../navigation.js";
 
 import { promotionMayFallBack, validPromotion } from "./promotionQuote.js";
 
@@ -65,22 +66,54 @@ export function PromotionBoundary({ referral, product, user, getAccessToken, onS
 export function PartnerReferralPage({ slug, onContinue, campaignId, voucherCode }) {
   const read = useCallback(signal => partnerRequest("/referrals/" + pathPart(slug), { signal }), [slug]);
   const resource = useResource(slug, read);
+  const [retained] = useState(persistedReferral);
+  const browser = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const [captureError, setCaptureError] = useState(null);
+  async function continueWithReferral(offer) {
+    setSaving(true);
+    setCaptureError(null);
+    try {
+      if (!retained) {
+        browser.current ??= crypto.randomUUID();
+        const browserId = browser.current;
+        const result = await partnerRequest("/referrals/" + pathPart(slug), {
+          method: "POST", body: { browserId, consent: true },
+        });
+        if (!saveReferralAttribution(result)) {
+          throw new Error("This browser could not save the referral. You can continue without saving it.");
+        }
+      }
+      onContinue(offer);
+    } catch (error) {
+      setCaptureError(error);
+      setSaving(false);
+    }
+  }
   return <Journey title="See your ACG Funded offer" brand={resource.data?.partner}>
     <DataState resource={resource}>{data => {
       const offer = campaignId ? data.campaigns?.find(campaign => campaign.campaignId === campaignId) : null;
       const unavailable = campaignId && !voucherCode && (!offer || offer.state && offer.state !== "ACTIVE")
         ? { code: "PARTNER_CAMPAIGN_UNAVAILABLE", message: "This offer is no longer available. You can review standard pricing for an eligible account." }
         : null;
-      const referral = { attributionRef: data.attributionRef, expiresAt: data.expiresAt,
-        ...(campaignId && { campaignId, voucherCode, unavailable }) };
+      const referral = campaignId ? { campaignId, voucherCode, unavailable } : null;
       return <>
         {unavailable && <Feedback error={unavailable} />}
         {offer && !unavailable && <Facts facts={[["Approved discount", Number.isInteger(offer.discountBps) ? offer.discountBps / 100 + "%" : null],
           ["Audience", offer.audience && label(offer.audience)], ["Offer ends", offer.endsAt && dateTime(offer.endsAt)]]} />}
-        <div className="px-actions">
-          {onContinue && <button className="px-button" type="button" onClick={() => onContinue(referral)}>{unavailable ? "Review standard products" : "Explore eligible accounts"}</button>}
-          <a className="px-button px-secondary" href="/partners">About ACG Partners</a>
-        </div>
+        {onContinue && <section aria-label="Referral preference">
+          <p>{retained ? "Your browser has a saved referral." : "Allow ACG Funded to remember this referral on this browser for up to 30 days. If you become a verified customer, the eligible referral is linked to your account."}</p>
+          {captureError && <Feedback error={captureError} />}
+          <div className="px-actions">
+            <button className="px-button" type="button" disabled={saving} onClick={() => void continueWithReferral(referral)}>
+              {saving ? "Saving…" : retained ? "Explore eligible accounts" : "Allow referral storage and continue"}
+            </button>
+            <button className="px-button px-secondary" type="button" disabled={saving} onClick={() => { forgetReferral(); onContinue(referral); }}>
+              {retained ? "Clear saved referral and continue" : "Continue without saving referral"}
+            </button>
+          </div>
+        </section>}
+        <p><a className="px-inline" href="/partners">About ACG Partners</a></p>
       </>;
     }}</DataState>
     {resource.error && <a className="px-button px-secondary" href="/">Explore ACG Funded</a>}
