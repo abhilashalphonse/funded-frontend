@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
 
 const out = process.argv[2];
 const mobile = process.env.SAFARI_PLATFORM === 'iOS';
@@ -73,6 +74,7 @@ async function waitForResult(key) {
 }
 
 const exec = (command, args) => execFileSync(command, args, { encoding: 'utf8', timeout: 180000 });
+const execAsync = promisify(execFile);
 let driver;
 let sessionPath;
 async function webdriver(path, method = 'GET', body) {
@@ -99,9 +101,11 @@ try {
     exec('xcrun', ['simctl', 'bootstatus', device.udid, '-b']);
     for (const signed of [false, true]) {
       const key = 'ios-' + (signed ? 'signed-in' : 'signed-out');
-      exec('xcrun', ['simctl', 'openurl', device.udid, base + '/?qa=' + key + '&signed=' + Number(signed)]);
+      const launch = execAsync('xcrun', ['simctl', 'openurl', device.udid, base + '/?qa=' + key + '&signed=' + Number(signed)],
+        { timeout: 90000 }).catch(error => console.error('Simulator Safari launch', error.message));
       const result = await waitForResult(key);
-      exec('xcrun', ['simctl', 'io', device.udid, 'screenshot', join(out, key + '.png')]);
+      await execAsync('xcrun', ['simctl', 'io', device.udid, 'screenshot', join(out, key + '.png')], { timeout: 30000 });
+      await launch;
       assert.match(result.userAgent, /iPhone.*Version\/.+Safari\//);
       assert.ok(result.viewport <= 450 && result.viewport >= 320, 'Expected a native phone viewport');
       assert.ok(result.passed, result.error);

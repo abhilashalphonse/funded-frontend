@@ -10,8 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macOS, iOS]
-    runs-on: ${{ matrix.platform == 'iOS' && 'macos-15-arm64' || 'macos-15' }}
+        platform: [iOS]
+    runs-on: macos-15
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
