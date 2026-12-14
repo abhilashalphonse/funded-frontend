@@ -182,24 +182,29 @@ function Memberships({ api }) {
   </AdminList>;
 }
 
-function OwnerInvitationAction({ submit, onChange, contact }) {
+function CompleteSetupAction({ api, path = "", onChange, contact }) {
   const key = useRef(null);
   const action = useAction();
   return <div>
     <button className="partner-button partner-primary" type="button" disabled={action.busy} onClick={() => {
-      if (!window.confirm("Send a new Owner invitation to " + contact + "? Earlier unused links will be revoked.")) return;
+      if (!window.confirm("Complete setup and send the Owner invitation to " + contact + "? This uses the standard agreement and commercial policy. Earlier unused Owner links will be revoked.")) return;
       key.current ??= crypto.randomUUID();
       void action.run(async () => {
-        await submit(key.current);
+        const result = await api(path + "/owner-invitation", { method: "POST", body: {}, idempotencyKey: key.current });
+        if (!result?.invitationId) throw new Error("The Owner invitation could not be confirmed.");
         key.current = null;
         onChange?.();
-      }, "Owner invitation queued.");
-    }}>{action.busy ? "Sending…" : "Send Owner invitation"}</button>
+        return result;
+      }, result => ({
+        SENT: "Owner invitation sent.",
+        CLOSED: "This Owner invitation is already closed.",
+      }[result.delivery] ?? "Owner invitation queued."));
+    }}>{action.busy ? "Preparing invitation…" : "Complete Setup & Send Invitation"}</button>
     <ActionFeedback action={action} />
   </div>;
 }
 
-function Invitations({ api, flags, partner }) {
+function Invitations({ api, flags }) {
   const [openedAt] = useState(Date.now);
   return <AdminList api={api} path="/invitations" empty="No partner invitations have been issued." render={(item, reload) => {
     const status = item.revokedAt ? "REVOKED" : item.redeemedAt ? "ACTIVE"
@@ -215,10 +220,7 @@ function Invitations({ api, flags, partner }) {
     </article>;
   }}>
     {reload => (
-      flags?.activation ? <>
-        {partner.status === "PENDING" && <OwnerInvitationAction onChange={reload} contact={partner.primaryContact.email}
-          submit={idempotencyKey => api("/owner-invitation", { method: "POST", body: {}, idempotencyKey })} />}
-        <details><summary>Advanced invitation options</summary><Submit title="Send partner invitation" onChange={reload} submit={form => write(api, "/invitations", {
+      flags?.activation ? <details><summary>Advanced invitation options</summary><Submit title="Send partner invitation" onChange={reload} submit={form => write(api, "/invitations", {
         email: text(form, "email"), authUserId: text(form, "authUserId") || undefined, role: form.get("role"),
         expiresAt: iso(form, "expiresAt"), verificationReference: text(form, "verificationReference"),
       })} result={data => <Facts facts={[["Invitation ID", data.invitationId], ["Delivery", label(data.delivery)], ["Expires", dateTime(data.expiresAt)]]} />}>
@@ -227,8 +229,7 @@ function Invitations({ api, flags, partner }) {
         <Select name="role" label="Role" items={roles} />
         <Input name="expiresAt" label="Invitation expiry (local time)" type="datetime-local" />
         <Input name="verificationReference" label="Preapproval evidence reference" maxLength={240} />
-        </Submit></details>
-      </> : <p className="partner-inline-note">New invitations are paused.</p>
+        </Submit></details> : <p className="partner-inline-note">New invitations are paused.</p>
     )}
   </AdminList>;
 }
@@ -262,14 +263,14 @@ function CommissionLedger({ partnerId, read }) {
 function Analytics({ partnerId, extras }) {
   const read = useCallback(signal => extras.readAnalytics(partnerId, { signal }), [extras, partnerId]);
   const readFunnel = useCallback(options => extras.readFunnel(partnerId, options), [extras, partnerId]);
-  const resource = useResource(partnerId, read);
+  const resource = useResource(extras.readAnalytics ? partnerId : null, read);
   return <div className="px-stack">
     {extras.readFunnel && <AcquisitionFunnel read={readFunnel} />}
-    <DataState resource={resource}>{metrics => <Facts facts={[
+    {extras.readAnalytics && <DataState resource={resource}>{metrics => <Facts facts={[
     ["Student accounts activated", metrics.accountsActivated], ["Phase 1 completed", metrics.phase1Completed],
     ["Phase 2 completed", metrics.phase2Completed], ["Funded-stage accounts", metrics.fundedStageAccounts],
     ["Students receiving first payout", metrics.studentsReceivingFirstPayout], ["Approved certificates", metrics.approvedCertificatesAvailable],
-    ]} />}</DataState>
+    ]} />}</DataState>}
   </div>;
 }
 
@@ -502,8 +503,8 @@ function Commerce({ api, flags }) {
 
 function InstitutionOverview({ partner, onSection, flags }) {
   const onboarding = [
-    ["Agreements", partner.agreementVersion ? "Published version " + partner.agreementVersion : "Agreement publication pending", "agreement"],
-    ["Branding", partner.brandingVersion ? "Approved version " + partner.brandingVersion : "Branding approval pending", "brand"],
+    ["Agreements", partner.agreementVersion ? "Published version " + partner.agreementVersion : "Attached during setup", "agreement"],
+    ["Branding", partner.brandingVersion ? "Approved version " + partner.brandingVersion : "Optional during activation", "brand"],
     ["Memberships", "Manage access for verified ACG identities", "members"],
     ["Invitations", flags?.activation ? "Invite a verified institutional contact" : "New invitations paused", "invitations"],
   ];
@@ -527,24 +528,39 @@ function InstitutionOverview({ partner, onSection, flags }) {
   </div>;
 }
 
+const institutionTabs = [
+  ["overview", "Overview"], ["students", "Students"], ["marketing", "Marketing"],
+  ["finance", "Finance"], ["analytics", "Analytics"],
+];
+const overviewSections = [
+  ["agreement", "Agreements", Agreements], ["brand", "Branding", Branding],
+  ["members", "Memberships", Memberships], ["invitations", "Invitations", Invitations],
+];
+
 function Institution({ partnerId, initialSection, invitationNotice, buildApi, flags, proof, extras, onBack, onChanged }) {
-  const [section, setSection] = useState(initialSection ?? "onboarding");
+  const [section, setSection] = useState(initialSection ?? "overview");
+  const [invitationRevision, setInvitationRevision] = useState(0);
   const heading = useRef(null);
   const api = useCallback((path, options) => buildApi("/" + pathPart(partnerId) + (path === "/" ? "" : path), options), [buildApi, partnerId]);
   const read = useCallback(signal => api("/", { signal }), [api]);
   const resource = useResource(partnerId, read);
   const loadedPartnerId = resource.data?.partnerId;
   useEffect(() => { if (loadedPartnerId) heading.current?.focus(); }, [loadedPartnerId]);
-  const modules = [["onboarding", "Onboarding", InstitutionOverview], ["agreement", "Agreements", Agreements],
-    ["brand", "Branding", Branding], ["members", "Memberships", Memberships], ["invitations", "Invitations", Invitations]];
-  if (flags?.students) modules.push(["students", "Student allocations", Students]);
-  modules.push(["campaign", "Promotions", Campaigns]);
-  if (flags?.admin || flags?.commerce || flags?.settlements) modules.push(["commerce", "Finance", Commerce]);
-  if (extras?.readCommissionLedger) modules.push(["earnings", "Earnings", Earnings]);
-  if (proof?.AdminCertificateOversight) modules.push(["certificates", "Payout proof", proof.AdminCertificateOversight]);
-  if (extras?.readAnalytics) modules.push(["analytics", "Analytics", Analytics]);
-  const [, panelTitle, Panel] = modules.find(([id]) => id === section) ?? modules[0];
+  const financeSections = [
+    ["finance", "Settlements", Commerce],
+    ...(extras?.readCommissionLedger ? [["earnings", "Commission ledger", Earnings]] : []),
+    ...(proof?.AdminCertificateOversight ? [["certificates", "Payout proof", proof.AdminCertificateOversight]] : []),
+  ];
+  const modules = [
+    ["overview", "Overview", InstitutionOverview], ...overviewSections,
+    ["students", "Students", flags?.students && Students], ["marketing", "Marketing", flags?.promotions && Campaigns],
+    ...financeSections, ["analytics", "Analytics", (extras?.readAnalytics || extras?.readFunnel) && Analytics],
+  ];
+  const [panel, panelTitle, Panel] = modules.find(([id]) => id === section) ?? modules[0];
+  const activeTab = overviewSections.some(([id]) => id === panel) ? "overview"
+    : financeSections.some(([id]) => id === panel) ? "finance" : panel;
   const unavailable = [!flags?.commerce && "Commission processing is paused.", !flags?.settlements && "New settlements are paused."].filter(Boolean);
+  const changed = () => { resource.reload(); onChanged(); };
 
   return <div className="partner-institution">
     <button className="partner-back" type="button" onClick={onBack}><ArrowLeft size={15} /> Partner registry</button>
@@ -554,27 +570,34 @@ function Institution({ partnerId, initialSection, invitationNotice, buildApi, fl
           <div className="partner-heading-line"><h2 tabIndex={-1} ref={heading}>{partner.displayName}</h2><PartnerBadge status={partner.status} /></div>
           <p>Institutional partner <span aria-hidden="true">·</span> {partner.slug}</p>
         </div>
+        {partner.status === "PENDING" && flags?.activation && <CompleteSetupAction api={api} contact={partner.primaryContact.email}
+          onChange={() => { changed(); setInvitationRevision(value => value + 1); }} />}
         {partner.activatedAt && ["ACTIVE", "SUSPENDED"].includes(partner.status) && <Confirm
           submit={() => write(api, "/", { status: partner.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" }, "PATCH")}
-          onChange={() => { resource.reload(); onChanged(); }}
+          onChange={changed}
           message={partner.status === "ACTIVE" ? "Suspend new operations for this institution?" : "Restore institutional access?"}>
           {partner.status === "ACTIVE" ? "Suspend institution" : "Restore institution"}
         </Confirm>}
       </header>
       {invitationNotice && <Feedback>{invitationNotice}</Feedback>}
-      <label className="partner-section-picker partner-filter"><span>Institution section</span>
-        <select value={section} onChange={event => setSection(event.target.value)}>{modules.map(([id, name]) =>
-          <option value={id} key={id}>{name}</option>)}</select>
-      </label>
-      <nav className="partner-tabbar partner-section-tabs" aria-label="Institutional administration">{modules.map(([id, name]) =>
-        <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>{name}</button>)}</nav>
+      <nav className="partner-tabbar partner-section-tabs" aria-label="Institutional administration">{institutionTabs.map(([id, name]) =>
+        <button key={id} type="button" aria-current={activeTab === id ? "page" : undefined} onClick={() => setSection(id)}>{name}</button>)}</nav>
       <section className="partner-detail-content" aria-label={panelTitle}>
-        {section === "campaign" && !flags?.promotions ? <div className="partner-inline-note">Promotions are paused. New campaigns and voucher issuance are unavailable.</div> : <>
-          {section === "commerce" && unavailable.length > 0 && <p className="partner-inline-note">
+        {activeTab === "overview" && panel !== "overview" && <h3 className="partner-section-heading">{panelTitle}</h3>}
+        {activeTab === "finance" && <>
+          {unavailable.length > 0 && <p className="partner-inline-note">
             {unavailable.join(" ")} Authorised servicing stays available for existing records.
           </p>}
-          <Panel key={section} {...{ api, flags, partnerId, extras, partner, onSection: setSection }} />
+          {financeSections.length > 1 && <nav className="partner-subnav" aria-label="Finance sections">{financeSections.map(([id, name]) =>
+            <button type="button" className="partner-button" key={id} aria-current={panel === id ? "page" : undefined}
+              onClick={() => setSection(id)}>{name}</button>)}</nav>}
         </>}
+        {Panel ? <Panel key={panel === "invitations" ? invitationRevision : panel}
+          {...{ api, flags, partnerId, extras, partner, onSection: setSection }} />
+          : <p className="partner-inline-note">{
+            { students: "Student allocation operations are paused.", marketing: "Promotions are paused. New campaigns and voucher issuance are unavailable.",
+              analytics: "Institutional analytics are unavailable." }[panel]
+          }</p>}
       </section>
     </>}</DataState>
   </div>;
@@ -593,7 +616,7 @@ function StandardAgreementSettings({ api }) {
         <details><summary>Read published agreement</summary><pre className="px-document" tabIndex={0}>{agreement.documentText}</pre></details></>
         : <p>A product-owner-approved agreement must be published before new institutions can be invited.</p>}
       <Submit key={agreement?.templateId ?? "first"} title="Publish standard agreement" disclosure={agreement ? "Publish a new version" : undefined}
-        confirmation="Publish this exact text as the standard agreement for future institutions?" onChange={resource.reload}
+        confirmation="Publish this exact text as the standard agreement for new institutional activations?" onChange={resource.reload}
         submit={form => write(api, "/standard-agreement", {
           documentText: text(form, "documentText"), approvalEvidence: text(form, "approvalEvidence"),
         })}>
@@ -609,14 +632,14 @@ function RegistryActions({ partner, flags, api, open, close, reload, hasEarnings
   const actions = [
     ["invitations", "Manage invitations"], ["brand", "Manage branding"],
     ...(flags?.students ? [["students", "Allocate student benefits"]] : []),
-    ["campaign", "Manage promotions"],
+    ["marketing", "Manage promotions"],
     ...(hasEarnings ? [["earnings", "View earnings"]] : []),
-    ["commerce", "Process settlements"],
+    ["finance", "Process settlements"],
   ];
   return <PartnerDrawer title={partner.displayName} subtitle="Institutional workspace" close={close}>
     <div className="px-stack">
-      {flags?.activation && partner.status === "PENDING" && <OwnerInvitationAction onChange={reload} contact={partner.primaryContact.email}
-        submit={idempotencyKey => api(path + "/owner-invitation", { method: "POST", body: {}, idempotencyKey })} />}
+      {flags?.activation && partner.status === "PENDING" && <CompleteSetupAction api={api} path={path}
+        onChange={reload} contact={partner.primaryContact.email} />}
       <div className="partner-onboarding-links">
         {actions.map(([section, title]) => <button key={section} type="button" onClick={() => open(section)}>{title}<ArrowRight size={14} /></button>)}
       </div>
@@ -681,7 +704,7 @@ function Workspace({ api, flags, proof, extras }) {
       setProvision(null);
       refreshOverview();
       setView("registry");
-      setSelection({ partnerId: partner.partnerId, initialSection: "invitations", invitationNotice: "Owner invitation queued for " + email + "." });
+      setSelection({ partnerId: partner.partnerId, invitationNotice: "Owner invitation queued for " + email + "." });
     }} />}
   </>;
 }

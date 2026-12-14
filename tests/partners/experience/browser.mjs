@@ -584,23 +584,24 @@ try {
         await page.getByRole(mobile ? "button" : "row", { name: openName }).filter({ visible: true }).click();
         await page.getByRole("heading", { name: "Example Trading Academy" }).waitFor();
         await screenshot(page, "partners-admin-institution-" + engine + ".png");
-        const section = async (id, name) => mobile
-          ? page.getByLabel("Institution section").selectOption(id)
-          : page.getByRole("navigation", { name: "Institutional administration" }).getByRole("button", { name, exact: true }).click();
-        await section("campaign", "Promotions");
+        const institutionNavigation = page.getByRole("navigation", { name: "Institutional administration" });
+        assert.deepEqual(await institutionNavigation.getByRole("button").allTextContents(), ["Overview", "Students", "Marketing", "Finance", "Analytics"]);
+        const section = name => institutionNavigation.getByRole("button", { name, exact: true }).click();
+        await section("Marketing");
         await page.getByText("Promotions are paused.", { exact: false }).waitFor();
-        await section("commerce", "Finance");
+        await section("Finance");
         await page.getByText("Commission processing is paused. New settlements are paused.", { exact: false }).waitFor();
-        await section("invitations", "Invitations");
-        await page.getByText("Advanced invitation options", { exact: true }).waitFor();
-        await section("certificates", "Payout proof");
+        await page.getByRole("navigation", { name: "Finance sections" }).getByRole("button", { name: "Payout proof" }).click();
         await page.getByRole("heading", { name: "Certificate oversight" }).waitFor();
-        await section("analytics", "Analytics");
+        await section("Overview");
+        await page.getByRole("button", { name: /^Invitations/ }).click();
+        await page.getByText("Advanced invitation options", { exact: true }).waitFor();
+        await section("Analytics");
         const adminFunnel = page.getByRole("region", { name: "Acquisition funnel" });
         await adminFunnel.getByRole("heading", { name: "Referral links" }).waitFor();
         assert.ok(tracked.some(call => call.path.startsWith("/api/admin/partners/") && call.path.endsWith("/acquisition-funnel")));
         if (outputs) await adminFunnel.screenshot({ path: join(outputs, "admin-acquisition-" + engine + ".png"), animations: "disabled" });
-        await section("students", "Student allocations");
+        await section("Students");
         await page.getByText("Prepare a student allocation", { exact: true }).click();
         const allocation = page.locator("form").filter({ has: page.getByRole("button", { name: "Create student allocation" }) });
         const accountSize = allocation.getByLabel("Approved 2-Step account size (USD)");

@@ -75,7 +75,8 @@
 .partner-heading-line { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
 .partner-heading-line h2 { overflow-wrap: anywhere; }
 .partner-section-tabs { flex-wrap: wrap; align-items: end; gap: .15rem; }
-.partner-section-picker { display: none; }
+.partner-subnav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .7rem; }
+.partner-admin .partner-subnav button[aria-current] { border-color: #9d9da4; color: #fafafa; }
 .partner-detail-content { max-width: 76rem; min-width: 0; }
 .partner-detail-content > h3:not(:first-child) { margin-top: 1.24rem; }
 .partner-onboarding { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: .7rem; }
@@ -156,8 +157,7 @@
 
 @media (max-width: 767px) {
   .partner-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .48rem; }
-  .partner-section-tabs { display: none; }
-  .partner-section-picker { display: grid; width: 100%; margin-block: .8rem; }
+  .partner-section-tabs button { flex: 1 0 auto; padding-inline: .25rem; }
   .partner-onboarding { grid-template-columns: 1fr; }
   .partner-filter-bar .partner-filter { flex: 1 1 8rem; }
   .partner-filter-bar .partner-search { flex-basis: 100%; }
