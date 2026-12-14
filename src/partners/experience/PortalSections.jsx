@@ -30,6 +30,17 @@ function allocationName(item) {
   return item.productName || "Allocation " + item.allocationId.slice(-8).toUpperCase();
 }
 
+function AllocationCapacity({ item }) {
+  const counts = [item.available, item.reserved, item.consumed];
+  const known = counts.every(value => Number.isSafeInteger(value) && value >= 0);
+  return <>
+    {known && counts.some(Boolean) && <div className="ip-capacity" aria-hidden="true">
+      {counts.map((count, index) => count > 0 && <span key={index} data-part={index} style={{ flexGrow: count }} />)}
+    </div>}
+    <Facts facts={[["Available", item.available], ["Reserved", item.reserved], ["Consumed", item.consumed]]} />
+  </>;
+}
+
 function StudentDistribution({ allocations, api, onChange }) {
   const allocationHelp = useId();
   const [pickedMode, setMode] = useState("individual");
@@ -54,7 +65,7 @@ function StudentDistribution({ allocations, api, onChange }) {
   const maxLinks = Number.isSafeInteger(allocation.available) ? Math.min(100, allocation.available) : 100;
   const rows = action.result?.results ?? action.result?.items ?? [];
   const hasLinks = rows.some(item => item.mode === "LINK" && item.status === "ISSUED");
-  return <PortalPanel title="Invite students" description="Choose an allocation and an approved way to share it." className="ip-distribution">
+  return <PortalPanel title="Invite students" className="ip-distribution">
     <form className="px-form ip-invite-form" onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
@@ -154,13 +165,13 @@ export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
   return <>
     {!claimsEnabled && <PortalNotice title="New student claims are paused">Existing invitations and progression records are still available to your institution.</PortalNotice>}
     <div className={"ip-claim-grid" + (showComposer ? " ip-with-composer" : "")}>
-      <PortalPanel title="Student allocations" description="Check available benefits and allocation expiry before inviting students." className="ip-allocations">
+      <PortalPanel title="Student allocations" className="ip-allocations">
         {allocations.loading || allocations.error ? <DataState resource={allocations}>{() => null}</DataState>
           : !Array.isArray(availableAllocations) ? <Feedback>Allocation balances are currently unavailable.</Feedback>
           : availableAllocations.length === 0 ? <p className="ip-empty">No student allocations are assigned.</p>
           : <ul className="ip-allocation-list">{availableAllocations.map(item => <li key={item.allocationId}>
             <div className="ip-allocation-title"><strong>{allocationName(item)}</strong><p>Expires {dateTime(item.expiresAt)}</p></div>
-            <Facts facts={[["Available", item.available], ["Reserved", item.reserved], ["Consumed", item.consumed]]} />
+            <AllocationCapacity item={item} />
           </li>)}</ul>}
       </PortalPanel>
       {showComposer && <StudentDistribution allocations={availableAllocations} api={api} onChange={reload} />}
@@ -203,7 +214,7 @@ export function PromoteSection({ api, canManage, operations, Proof, marketingHre
       }}</DataState>
     </PortalPanel>}
     {Proof && <div className="ip-proof"><Proof partnerId={partnerId} /></div>}
-    {marketingHref && <PortalPanel title="Approved marketing assets" description="Find consent-approved certificates and social assets in Earn.">
+    {marketingHref && <PortalPanel className="ip-asset-link" title="Approved marketing assets" description="Find consent-approved certificates and social assets in Earn.">
       <a className="px-button px-secondary" href={marketingHref} onClick={onEarn ? event => {
         if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -349,7 +360,7 @@ export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, ca
       !commissionEnabled && !settlementsEnabled ? "New earnings and withdrawals are paused" : !commissionEnabled ? "New commission earnings are paused" : "Withdrawals are currently unavailable"
     }>{!commissionEnabled ? "Purchases made during the pause do not accrue commission. " : ""}Your recorded activity remains available below.</PortalNotice>}
     <div className="ip-earn-grid">
-      <PortalPanel title="Commission history" description="Track cleared, pending, available and paid commission.">
+      <PortalPanel title="Commission history">
         <DataState resource={entries}>{data => <>
           {data?.balances && <dl className="ip-metrics ip-balance-grid">
             {[["Available", "availableMinor"], ["Cleared", "clearedMinor"], ["Pending", "pendingMinor"], ["Paid", "paidMinor"]].map(([title, key]) =>

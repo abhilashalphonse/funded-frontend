@@ -61,8 +61,8 @@ function PortalOverview({ read, permissions, revision, promotionsEnabled }) {
 }
 
 const workspaceIntros = {
-  claim: ["Student claims", "Distribute student benefits and track invitations through activation."],
-  promote: ["Promotions", "Find institution-approved links, campaigns and marketing assets."],
+  claim: ["Student claims", "Manage allocations and follow each student’s progress."],
+  promote: ["Promotions", "Check referral availability and approved marketing assets."],
   earn: ["Earnings", "Review referral activity, commission history and settlements."],
 };
 
@@ -75,12 +75,11 @@ function Institution({ member, getAccessToken, tab, operations, proof, replaceTa
   const hasProof = permissions.has("PROOF_READ");
   const scopedOperations = useMemo(() => operations?.(member.partnerId), [operations, member.partnerId]);
   const refreshOverview = () => setOverviewRevision(value => value + 1);
-  const content = <div className="ip-layout">
-    <aside className="ip-sidebar">
+  const content = <div className="ip-layout" data-workflow={active}>
+    <div className="ip-toolbar">
       <div className="ip-identity">
-        <h1>Partner Portal</h1>
         <Brand identity={member} />
-        <p>{label(member.role)}</p>
+        <span className="ip-role">{label(member.role)}</span>
       </div>
       {permitted.length > 0 && <nav className="ip-nav" aria-label="Partner workspace">
         {permitted.map(([id, name, , Icon]) => <a key={id} href={workspaceHref(member.partnerId, id)} aria-current={id === active ? "page" : undefined} onClick={replaceTab ? event => {
@@ -89,12 +88,17 @@ function Institution({ member, getAccessToken, tab, operations, proof, replaceTa
           replaceTab(id);
         } : undefined}><Icon size={17} aria-hidden="true" />{name}</a>)}
       </nav>}
-    </aside>
+    </div>
     <div className="ip-workspace">
-      {active && <header className="ip-workspace-heading">
-        <h2>{workspaceIntros[active][0]}</h2><p>{workspaceIntros[active][1]}</p>
-      </header>}
-      <PortalOverview read={scopedOperations?.readOverview} permissions={permissions} revision={overviewRevision} promotionsEnabled={release?.promotions === true} />
+      <div className="ip-overview">
+        <header className="ip-workspace-heading">
+          <div className="ip-relief" aria-hidden="true" />
+          <div className="ip-heading-copy"><h1>Partner Portal</h1>
+            {active && <><h2>{workspaceIntros[active][0]}</h2><p>{workspaceIntros[active][1]}</p></>}
+          </div>
+        </header>
+        <PortalOverview read={scopedOperations?.readOverview} permissions={permissions} revision={overviewRevision} promotionsEnabled={release?.promotions === true} />
+      </div>
       {active === "claim" && <ClaimSection api={api} canManage={permissions.has("CLAIM_MANAGE") || permissions.has("STUDENT_INVITATION_MANAGE")}
         claimsEnabled={release?.students !== false} onChanged={refreshOverview} />}
       {active === "promote" && <PromoteSection api={api} canManage={permissions.has("CAMPAIGN_MANAGE")} operations={scopedOperations}
