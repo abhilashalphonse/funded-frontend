@@ -184,6 +184,7 @@
   .ip-nav a { flex: 1 1 0; }
   .institution-portal .ip-nav a { min-height: 44px; padding-inline: 5px; }
   .ip-workspace, .ip-section-stack, .ip-claim-grid, .ip-earn-grid { gap: 12px; }
+  .ip-claim-grid.ip-with-composer { grid-template-areas: "composer" "allocations" "history"; }
   .ip-overview { border-radius: 17px; }
   .ip-workspace-heading { min-height: 148px; padding: 20px; }
   .ip-relief { width: 33%; opacity: .8; mask-image: linear-gradient(90deg, transparent, #000 65%); }

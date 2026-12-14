@@ -65,7 +65,7 @@ export function applicationPayload(programme, form) {
   };
 }
 
-export function parseRoster(input) {
+export function parseRoster(input, { allowDuplicates = false } = {}) {
   const rows = input.replace(/^\uFEFF/, "").split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   if (/^email$/i.test(rows[0]?.replace(/^"|"$/g, ""))) rows.shift();
   if (!rows.length || rows.length > 100) throw new Error("Enter between 1 and 100 email addresses.");
@@ -73,7 +73,7 @@ export function parseRoster(input) {
   if (emails.some(email => email.length > 254 || !/^[^\s,;"@]+@[^\s,;"@]+\.[^\s,;"@]+$/.test(email))) {
     throw new Error("Use one valid email address per line. CSV files must contain a single Email column.");
   }
-  if (new Set(emails).size !== emails.length) throw new Error("Each email address must appear once.");
+  if (!allowDuplicates && new Set(emails).size !== emails.length) throw new Error("Each email address must appear once.");
   return emails.map(email => ({ email }));
 }
 

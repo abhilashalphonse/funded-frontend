@@ -40,10 +40,13 @@ export function inviteCredential(path = location.pathname, incoming = location.h
 }
 
 export function cacheInviteCredential(token) {
-  if (!claimPaths.has(location.pathname) || !/^[A-Za-z0-9_-]{43}$/.test(token || "")) return;
-  sessionStorage.setItem(credentialKey, JSON.stringify({
-    path: location.pathname, token, expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
-  }));
+  if (!claimPaths.has(location.pathname) || !/^[A-Za-z0-9_-]{43}$/.test(token || "")) return false;
+  try {
+    sessionStorage.setItem(credentialKey, JSON.stringify({
+      path: location.pathname, token, expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+    }));
+    return true;
+  } catch { return false; }
 }
 
 export function rememberPartnerReturn(token) {
@@ -53,9 +56,11 @@ export function rememberPartnerReturn(token) {
   const tab = new URLSearchParams(location.search).get("tab");
   const search = ["claim", "promote", "earn"].includes(tab) && !claimPaths.has(path) ? "?tab=" + tab : "";
   if (claimPaths.has(path)) cacheInviteCredential(token);
-  sessionStorage.setItem(returnKey, JSON.stringify({
-    path, search, token: claimPaths.has(path) ? token : undefined, expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
-  }));
+  try {
+    sessionStorage.setItem(returnKey, JSON.stringify({
+      path, search, token: claimPaths.has(path) ? token : undefined, expiresAt: new Date(Date.now() + 30 * 60_000).toISOString(),
+    }));
+  } catch { /* The original invitation still works when storage is disabled. */ }
 }
 
 export function partnerReturn() {

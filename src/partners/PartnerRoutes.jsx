@@ -46,15 +46,20 @@ export function usePartnerAdminExtras(getAccessToken) {
 
 export default function PartnerRoutes({ route, release }) {
   const { getAccessToken } = useAuth();
-  const [token] = useState(() => inviteCredential());
+  const [token, setToken] = useState(() => inviteCredential());
   const [query] = useState(() => {
     const fragment = route.screen === "referral" && new URLSearchParams(location.hash.slice(1));
     return fragment && fragment.has("campaignId") ? fragment : new URLSearchParams(location.search);
   });
   const [tab, setTab] = useState(() => query.get("tab"));
   useEffect(() => {
-    if ((route.screen === "invite" || route.screen === "claim") && token) {
-      if (location.hash) cacheInviteCredential(token);
+    if (route.screen !== "invite" && route.screen !== "claim") return;
+    const readCredential = () => { if (location.hash) setToken(inviteCredential()); };
+    window.addEventListener("hashchange", readCredential);
+    return () => window.removeEventListener("hashchange", readCredential);
+  }, [route.screen]);
+  useEffect(() => {
+    if ((route.screen === "invite" || route.screen === "claim") && token && location.hash && cacheInviteCredential(token)) {
       history.replaceState(null, "", location.pathname);
     }
     if (route.screen === "referral" && (location.search || location.hash)) history.replaceState(null, "", location.pathname);
@@ -77,7 +82,7 @@ export default function PartnerRoutes({ route, release }) {
       setTab(value);
     }}
   />;
-  if (route.screen === "invite" && release.activation) return <PartnerInvitationPage key={token} token={token} onAuthRedirect={onAuthRedirect} />;
+  if (route.screen === "invite" && (release.activation || token)) return <PartnerInvitationPage key={token} token={token} onAuthRedirect={onAuthRedirect} />;
   // Accepted student claims may still be read and retried after intake is paused.
   if (route.screen === "claim" && (release.students || token)) return <StudentClaimPage key={token} token={token} onAuthRedirect={onAuthRedirect} />;
   if (route.screen === "referral" && release.publicPage) {

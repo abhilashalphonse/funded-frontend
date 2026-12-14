@@ -1,10 +1,11 @@
 import { useCallback, useId, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowRight, Copy, Link2, Mail } from "lucide-react";
+import { ArrowDownToLine, Copy, Link2, Mail } from "lucide-react";
 import { PortalPanel, PortalNotice, PortalSelect, PortalStatus, PortalTable } from "./PortalUI.jsx";
 import AcquisitionFunnel from "./AcquisitionFunnel.jsx";
 import { ActionFeedback, CopyLink, DataState, Facts, Feedback, Field } from "./components.jsx";
 import { saveDownload, useAction, useResource } from "./hooks.js";
 import { dateTime, financialAmount, label, minorUnits, moneyMinor, parseRoster, pathPart, records, safeLink } from "./model.js";
+import { readCollection } from "./transport.js";
 
 function PageControls({ data, page, setPage }) {
   if (!(data?.pagination?.totalPages > 1)) return null;
@@ -28,6 +29,7 @@ function useOperationKey() {
 }
 
 function allocationName(item) {
+  if (item.accountConfiguration?.step === "2step" && item.accountConfiguration.accountSize === 5000) return "$5,000 2-Step Challenge";
   return item.productName || "Allocation " + item.allocationId.slice(-8).toUpperCase();
 }
 
@@ -38,13 +40,13 @@ function AllocationCapacity({ item }) {
     {known && counts.some(Boolean) && <div className="ip-capacity" aria-hidden="true">
       {counts.map((count, index) => count > 0 && <span key={index} data-part={index} style={{ flexGrow: count }} />)}
     </div>}
-    <Facts facts={[["Available", item.available], ["Reserved", item.reserved], ["Consumed", item.consumed]]} />
+    <Facts facts={[["Total accounts", item.quantity], ["Available", item.available], ["Invited", item.reserved], ["Claimed", item.consumed]]} />
   </>;
 }
 
 function StudentDistribution({ allocations, api, onChange }) {
   const allocationHelp = useId();
-  const [pickedMode, setMode] = useState("individual");
+  const [pickedMode, setMode] = useState("email");
   const [selectedId, setSelectedId] = useState("");
   const [roster, setRoster] = useState("");
   const [uploadError, setUploadError] = useState(null);
@@ -56,26 +58,23 @@ function StudentDistribution({ allocations, api, onChange }) {
   const allocation = eligible.find(item => item.allocationId === selectedId) ?? eligible[0];
   const distribution = allocation?.distribution ?? [];
   const modes = [
-    ...(distribution.includes("EMAIL") ? [["individual", "Individual email"], ["roster", "Bulk roster"]] : []),
+    ...(distribution.includes("EMAIL") ? [["email", "Email invitations"]] : []),
     ...(distribution.includes("LINK") ? [["link", "Single-use claim links"]] : []),
   ];
   const mode = modes.some(([id]) => id === pickedMode) ? pickedMode : modes[0]?.[0];
-  if (!allocation || !mode) return <PortalPanel title="Invite students" className="ip-distribution">
-    <p className="ip-empty">An allocation with available benefits is required to send invitations or generate links.</p>
-  </PortalPanel>;
-  const maxLinks = Number.isSafeInteger(allocation.available) ? Math.min(100, allocation.available) : 100;
+  const maxLinks = Number.isSafeInteger(allocation?.available) ? Math.min(100, allocation.available) : 100;
   const rows = action.result?.results ?? action.result?.items ?? [];
   const hasLinks = rows.some(item => item.mode === "LINK" && item.status === "ISSUED");
   return <PortalPanel title="Invite students" className="ip-distribution">
-    <form className="px-form ip-invite-form" onSubmit={event => {
+    {allocation && mode ? <form className="px-form ip-invite-form" onSubmit={event => {
       event.preventDefault();
       const values = new FormData(event.currentTarget);
       void action.run(async () => {
         const payload = {
-          allocationId: values.get("allocationId"),
+          allocationId: allocation.allocationId,
           ...(mode === "link" ? { mode: "LINK", quantity: Number(values.get("count")) } : {
             mode: "EMAIL",
-            recipients: parseRoster(mode === "roster" ? roster : String(values.get("email"))),
+            recipients: parseRoster(roster.replace(/[,;]/g, "\n"), { allowDuplicates: true }),
           }),
         };
         const result = await api("/student-invitations", { method: "POST", body: payload, idempotencyKey: attempt.keyFor(payload) });
@@ -85,16 +84,18 @@ function StudentDistribution({ allocations, api, onChange }) {
       });
     }}>
       <fieldset disabled={action.busy}>
-      <PortalSelect title="Student allocation" name="allocationId" aria-describedby={allocationHelp} value={allocation.allocationId} onChange={event => setSelectedId(event.target.value)} required>
-        {eligible.map(item => <option key={item.allocationId} value={item.allocationId}>{allocationName(item)}{Number.isSafeInteger(item.available) ? " · " + item.available + " available" : ""}</option>)}
-      </PortalSelect>
-      <p className="ip-allocation-help" id={allocationHelp}>Selected allocation expires {dateTime(allocation.expiresAt)}.</p>
-      <PortalSelect title="Distribution method" value={mode} onChange={event => setMode(event.target.value)}>
+      {eligible.length > 1 ? <PortalSelect title="Account configuration and claim expiry" aria-describedby={allocationHelp}
+        value={allocation.allocationId} onChange={event => setSelectedId(event.target.value)}>
+        {eligible.map(item => <option key={item.allocationId} value={item.allocationId}>{allocationName(item)} · {dateTime(item.expiresAt)} · {item.available} available</option>)}
+      </PortalSelect> : <strong>{allocationName(allocation)}</strong>}
+      <p className="ip-allocation-help" id={allocationHelp}>{allocation.available} available · Claim by {dateTime(allocation.expiresAt)}</p>
+      {modes.length > 1 && <PortalSelect title="Distribution method" value={mode} onChange={event => setMode(event.target.value)}>
         {modes.map(([id, title]) => <option key={id} value={id}>{title}</option>)}
-      </PortalSelect>
-      {mode === "individual" && <Field label="Student email"><input name="email" type="email" required maxLength={254} /></Field>}
-      {mode === "roster" && <>
-        <Field label="Student emails, one per line"><textarea value={roster} onChange={event => setRoster(event.target.value)} rows={5} required maxLength={30000} /></Field>
+      </PortalSelect>}
+      {mode === "email" && <>
+        <Field label="Student email addresses"><textarea value={roster} onChange={event => setRoster(event.target.value)}
+          placeholder="Enter one or more email addresses" rows={3} required maxLength={30000} /></Field>
+        <p className="ip-allocation-help">Separate addresses by a new line or comma.</p>
         <Field label="Upload a single-column CSV"><input type="file" accept=".csv,text/csv,text/plain" onChange={async event => {
           const file = event.target.files[0];
           if (!file) return;
@@ -102,8 +103,7 @@ function StudentDistribution({ allocations, api, onChange }) {
           try {
             if (file.size > 32000) throw new Error("Choose a CSV smaller than 32 KB.");
             const value = await file.text();
-            parseRoster(value);
-            setRoster(value);
+            setRoster(parseRoster(value, { allowDuplicates: true }).map(row => row.email).join("\n"));
           } catch (error) {
             setUploadError(error);
           }
@@ -113,17 +113,17 @@ function StudentDistribution({ allocations, api, onChange }) {
       {mode === "link" && <Field label="Number of single-use links"><input name="count" type="number" min="1" max={maxLinks} defaultValue="1" required /></Field>}
       <button className="px-button" disabled={action.busy}>
         {mode === "link" ? <Link2 size={16} aria-hidden="true" /> : <Mail size={16} aria-hidden="true" />}
-        {action.busy ? "Creating…" : mode === "link" ? "Generate claim links" : "Create invitations"}
+        {action.busy ? "Preparing…" : mode === "link" ? "Generate claim links" : "Send invitations"}
       </button>
       </fieldset>
       <ActionFeedback action={action} />
-    </form>
+    </form> : <p className="ip-empty">An allocation with available accounts is required to send invitations or generate links.</p>}
     {action.result && <div className="ip-invite-results">
       <strong>Batch results</strong>
-      <Facts facts={[["Batch", action.result.batchId], ["Created", action.result.issued], ["Failed", action.result.rejected]]} />
+      <Facts facts={[["Created", action.result.issued], ["Skipped", action.result.rejected]]} />
       {Array.isArray(rows) && rows.map((row, i) => <div className="ip-invite-result" key={row.invitationId || row.email || i}>
         {row.email && <span>{row.email}</span>} <PortalStatus value={row.status} />
-        {row.message && <p>{row.message}</p>}
+        {(row.message || row.failureCode) && <p>{row.message || label(row.failureCode)}</p>}
         {safeLink(row.claimUrl) && <CopyLink value={row.claimUrl} label="Single-use claim link" />}
       </div>)}
       {hasLinks && action.result.batchId && <button className="px-button px-secondary" type="button" disabled={exporting.busy} onClick={() => exporting.run(async () => {
@@ -139,7 +139,7 @@ export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
   const [page, setPage] = useState(1);
   const read = useCallback(signal => api("/student-invitations?page=" + page, { signal }), [api, page]);
   const invitations = useResource(page, read);
-  const readAllocations = useCallback(signal => api("/student-allocations", { signal }), [api]);
+  const readAllocations = useCallback(signal => readCollection(api, "/student-allocations", "allocationId", signal), [api]);
   const allocations = useResource("allocations", readAllocations);
   const action = useAction();
   const sourceAllocations = records(allocations.data) ?? invitations.data?.allocations;
@@ -152,15 +152,25 @@ export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
     { name: "Student or invitation", value: item => item.email || item.invitationId },
     { name: "Status", value: item => <PortalStatus value={item.status} /> },
     { name: "Expires", value: item => dateTime(item.expiresAt) },
-    { name: "Progression", value: item => item.progression?.phase ? label(item.progression.phase) : item.activatedAt ? "Activated" : "—" },
-    ...(canManage ? [{ name: "Action", value: item => item.status === "ISSUED" ? <button className="px-button px-secondary ip-table-action" type="button"
-      disabled={action.busy} onClick={() => {
-        if (!window.confirm("Revoke this invitation? The student will no longer be able to use it.")) return;
-        void action.run(async () => {
-          await api("/student-invitations/" + pathPart(item.invitationId), { method: "DELETE" });
-          reload();
-        }, "Invitation revoked.");
-      }}>Revoke</button> : "—" }] : []),
+    { name: "Delivery", value: item => item.delivery ? label(item.delivery) : "—" },
+    { name: "Activation", value: item => item.activatedAt ? "Activated" : item.activationState ? "Provisioning" : "—" },
+    ...(canManage ? [{ name: "Actions", value: item => item.status === "ISSUED" && Date.parse(item.expiresAt) > Date.now() ? <div className="px-actions">
+      {claimsEnabled && item.mode === "EMAIL" && <button className="px-button px-secondary ip-table-action" type="button"
+        disabled={action.busy} onClick={() => {
+          if (!window.confirm("Resend this invitation? The previous link will expire.")) return;
+          void action.run(async () => {
+            await api("/student-invitations/" + pathPart(item.invitationId) + "/resend", { method: "POST", body: {} });
+            reload();
+          }, "Invitation queued for delivery.");
+        }}>Resend</button>}
+      <button className="px-button px-secondary ip-table-action" type="button" disabled={action.busy} onClick={() => {
+          if (!window.confirm("Revoke this invitation? The student will no longer be able to use it.")) return;
+          void action.run(async () => {
+            await api("/student-invitations/" + pathPart(item.invitationId), { method: "DELETE" });
+            reload();
+          }, "Invitation revoked.");
+        }}>Revoke</button>
+    </div> : "—" }] : []),
   ];
   const showComposer = canManage && claimsEnabled && Array.isArray(availableAllocations);
   return <>
@@ -192,7 +202,7 @@ export function ClaimSection({ api, canManage, claimsEnabled, onChanged }) {
   </>;
 }
 
-export function PromoteSection({ api, canManage, operations, Proof, marketingHref, onEarn, partnerId, slug, referralEnabled, promotionsEnabled }) {
+export function PromoteSection({ api, canManage, operations, Proof, partnerId, slug, referralEnabled, promotionsEnabled }) {
   const [page, setPage] = useState(1);
   const read = useCallback(signal => api("/campaigns?page=" + page, { signal }), [api, page]);
   const campaigns = useResource(referralEnabled && promotionsEnabled ? page : null, read);
@@ -215,13 +225,6 @@ export function PromoteSection({ api, canManage, operations, Proof, marketingHre
       }}</DataState>
     </PortalPanel>}
     {Proof && <div className="ip-proof"><Proof partnerId={partnerId} /></div>}
-    {marketingHref && <PortalPanel className="ip-asset-link" title="Approved marketing assets" description="Find consent-approved certificates and social assets in Earn.">
-      <a className="px-button px-secondary" href={marketingHref} onClick={onEarn ? event => {
-        if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        onEarn();
-      } : undefined}>Open Earn <ArrowRight size={15} aria-hidden="true" /></a>
-    </PortalPanel>}
   </div>;
 }
 
@@ -345,7 +348,7 @@ function DestinationConfig({ config, save, onChange }) {
   </form>;
 }
 
-export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, canReadMetrics, readWithdrawal, saveSettlementDestination, commissionEnabled, settlementsEnabled, onChanged }) {
+export function EarnSection({ api, canWithdraw, Analytics, partnerId, canReadMetrics, readWithdrawal, saveSettlementDestination, commissionEnabled, settlementsEnabled, onChanged }) {
   const statement = useAction();
   const readFunnel = useCallback(({ from, to, signal }) =>
     api("/acquisition-funnel?" + new URLSearchParams({ from, to }), { signal }), [api]);
@@ -392,6 +395,5 @@ export function EarnSection({ api, canWithdraw, Analytics, Assets, partnerId, ca
     </div>
     {canReadMetrics && <AcquisitionFunnel read={readFunnel} />}
     {Analytics && <div className="ip-proof"><Analytics partnerId={partnerId} /></div>}
-    {Assets && <div className="ip-proof"><Assets partnerId={partnerId} /></div>}
   </div>;
 }

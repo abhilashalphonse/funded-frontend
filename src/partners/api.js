@@ -6,7 +6,7 @@ export async function partnerRequest(path, {
 } = {}) {
   const token = getAccessToken ? await getAccessToken() : accessToken;
   if ((getAccessToken || scope !== "partner") && !token) throw authenticationRequired();
-  const invite = scope === "partner" && /^\/(invitations|claims)\/([A-Za-z0-9_-]{43})(\/(?:accept|redeem))?$/.exec(path);
+  const invite = scope === "partner" && /^\/(invitations|claims)\/([A-Za-z0-9_-]{43})(\/(?:accept|redeem|session))?$/.exec(path);
   const target = invite ? "/" + invite[1] + "/credential" + (invite[3] || "") : path;
   const response = await fetch(apiOrigin + prefixes[scope] + target, {
     method,

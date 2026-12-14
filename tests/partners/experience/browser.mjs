@@ -170,12 +170,19 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
       studentsReceivingFirstPayout: 0, approvedCertificatesAvailable: 0,
     });
     if (path.endsWith("/proof/certificates") && path.startsWith("/api/partners/")) return data(paged([]));
-    if (path.endsWith("/student-allocations")) return data(paged([{ allocationId, status: "ACTIVE", expiresAt: portalExpiry, quantity: 20, distribution: ["EMAIL", "LINK"], available: 9, reserved: 3, consumed: 8 }]));
+    if (path === "/api/admin/partners/student-offers") return data(paged([{
+      studentOfferId: "fixture-offer", duplicateScope: "ALLOCATION",
+      offerSnapshot: { rules: { phase1ProfitTarget: 8, phase2ProfitTarget: 5 } },
+    }]));
+    if (path.endsWith("/student-allocations")) return post ? data({ allocationId }, 201) : data(paged([{
+      allocationId, status: "ACTIVE", expiresAt: portalExpiry, quantity: 20, distribution: ["EMAIL", "LINK"], available: 9, reserved: 3, consumed: 8,
+      accountConfiguration: { step: "2step", accountSize: 5000 },
+    }]));
     if (path.endsWith("/student-invitations/export")) return route.fulfill({ contentType: "text/csv", body: "invitationId,claimUrl\r\nexample,http://localhost/claim\r\n" });
     if (path.endsWith("/student-invitations")) return post
       ? data({ batchId: "fixture-batch", issued: 1, rejected: 0, results: [{ invitationId: "fixture-invitation", mode: body.mode, status: "ISSUED" }] }, 201)
       : data(paged([
-        { invitationId: "one", email: "student-one@example.test", status: "ISSUED", expiresAt: portalExpiry },
+        { invitationId: "one", mode: "EMAIL", email: "student-one@example.test", status: "ISSUED", expiresAt: portalExpiry },
         { invitationId: "two", email: "student-two@example.test", status: "REDEEMED", expiresAt: portalExpiry, activatedAt: "2026-12-10T10:00:00Z", progression: { phase: "PHASE_1" } },
         { invitationId: "three", email: "student-three@example.test", status: "REVOKED", expiresAt: portalExpiry },
       ]));
@@ -191,6 +198,11 @@ async function setup(browser, { mobile = false, aal, locked = false, enroll = fa
       offer: { step: "2step", accountSize: 5000, leverage: 100, rules: { phase1ProfitTarget: 8, phase2ProfitTarget: 5, dailyLoss: 5, maxLoss: 10, minTradingDays: 4 },
         commercial: { profitSplit: 80, payoutFrequency: "Biweekly", newsTrading: true, weekendHolding: false } },
     });
+    if (path === "/api/partners/claims/credential/session" && headers["x-partners-credential"] === studentToken) {
+      return tracked.some(call => call.path.endsWith("/redeem"))
+        ? data({ redemption: { redemptionId: "fixture-redemption", state: "PROVISIONING" } }) : data({ eligible: true });
+    }
+    if (path === "/api/partners/invitations/credential/session") return data({ eligible: true });
     if (path === "/api/partners/claims/credential/redeem" && headers["x-partners-credential"] === studentToken) {
       assert.equal(body.offerRevision, digest);
       assert.match(headers["idempotency-key"], /^[a-f0-9-]{36}$/);
@@ -485,10 +497,10 @@ try {
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await screenshot(page, "portal-promote-" + engine + ".png");
 
-        await page.getByRole("link", { name: "Open Earn" }).click();
+        await page.getByText("No approved assets on this page.").waitFor();
+        await page.getByRole("navigation", { name: "Partner workspace" }).getByRole("link", { name: "Earn", exact: true }).click();
         await page.getByText("New earnings and withdrawals are paused", { exact: true }).waitFor();
         await page.getByText("fixture-ledger", { exact: true }).waitFor();
-        await page.getByText("No approved assets on this page.").waitFor();
         const funnel = page.getByRole("region", { name: "Acquisition funnel" });
         await funnel.getByRole("heading", { name: "Referral links" }).waitFor();
         const today = new Date();
@@ -528,7 +540,7 @@ try {
         await page.getByText("Phase 1 profit target", { exact: true }).waitFor();
         await screenshot(page, "student-claim-" + engine + ".png");
         await page.getByLabel("I have read and accept the challenge rules.").check();
-        await page.getByRole("button", { name: "Claim my challenge" }).click();
+        await page.getByRole("button", { name: "Activate challenge" }).click();
         await page.getByText("Your claim has been accepted.", { exact: false }).waitFor();
         assert.equal(await page.getByRole("button", { name: "Start trading" }).count(), 0);
         await page.reload();
@@ -602,13 +614,20 @@ try {
         assert.ok(tracked.some(call => call.path.startsWith("/api/admin/partners/") && call.path.endsWith("/acquisition-funnel")));
         if (outputs) await adminFunnel.screenshot({ path: join(outputs, "admin-acquisition-" + engine + ".png"), animations: "disabled" });
         await section("Students");
-        await page.getByText("Prepare a student allocation", { exact: true }).click();
+        await page.getByRole("heading", { name: "Allocate student accounts" }).waitFor();
+        const standard = page.locator("form").filter({ has: page.getByRole("button", { name: "Create allocation", exact: true }) });
+        assert.equal(await standard.locator("input,select").count(), 3);
+        await standard.getByLabel("Number of accounts").fill("2");
+        await standard.getByLabel("Claim expiry (local time)").fill("2099-12-02T10:00");
+        const standardResponse = page.waitForResponse(response => response.url().endsWith("/student-allocations") && response.request().method() === "POST");
+        await standard.getByRole("button", { name: "Create allocation", exact: true }).click();
+        const approved = (await standardResponse).request().postDataJSON();
+        assert.deepEqual(Object.keys(approved).sort(), ["expiresAt", "quantity", "studentOfferId"]);
+        assert.equal(approved.studentOfferId, "fixture-offer");
+        await page.getByText("Advanced custom allocation", { exact: true }).click();
         const allocation = page.locator("form").filter({ has: page.getByRole("button", { name: "Create student allocation" }) });
-        const accountSize = allocation.getByLabel("Approved 2-Step account size (USD)");
-        assert.equal(await accountSize.inputValue(), "");
-        await accountSize.fill("5000");
         for (const [field, value] of Object.entries({
-          approvalReference: "internal-fixture", quantity: "1", startsAt: "2099-12-01T10:00", expiresAt: "2099-12-02T10:00",
+          approvalEvidence: "internal-fixture", quantity: "1", startsAt: "2099-12-01T10:00", expiresAt: "2099-12-02T10:00",
           phase1ProfitTarget: "8", phase2ProfitTarget: "5", dailyLoss: "5", maxLoss: "10", minTradingDays: "4", profitSplit: "80",
         })) await allocation.locator('input[name="' + field + '"]').fill(value);
         for (const [field, value] of Object.entries({
@@ -619,7 +638,7 @@ try {
           page.waitForResponse(response => response.url().endsWith("/student-allocations") && response.request().method() === "POST"),
           allocation.getByRole("button", { name: "Create student allocation" }).click(),
         ]);
-        assert.equal(tracked.find(call => call.method === "POST" && call.path.endsWith("/student-allocations")).body.challengeConfiguration.accountSize, 5000);
+        assert.equal(tracked.find(call => call.method === "POST" && call.body?.challengeConfiguration).body.challengeConfiguration.accountSize, 5000);
       });
       await useCase(browser, { mobile, aal: "aal2" }, async ({ page, tracked }) => {
         const quoteResponse = page.waitForResponse(response => new URL(response.url()).pathname === "/api/payments/upi/quote");

@@ -10,7 +10,7 @@ import { PAYOUT_FREQUENCY_OPTIONS } from "../../utils/challengeRules.js";
 import { ActionFeedback, Brand, CopyLink, DataState, Facts, Feedback, Field } from "./components.jsx";
 import { useAction, useResource } from "./hooks.js";
 import { dateTime, financialAmount, label, pathPart, records, roles } from "./model.js";
-import { partnerRequest } from "./transport.js";
+import { partnerRequest, readCollection } from "./transport.js";
 
 const text = (form, key) => String(form.get(key) || "").trim();
 const number = (form, key) => Number(form.get(key));
@@ -274,14 +274,103 @@ function Analytics({ partnerId, extras }) {
   </div>;
 }
 
-function Students({ api, extras, partnerId }) {
+function challengeConfiguration(form) {
+  return {
+    step: "2step", accountSize: 5000,
+    rules: Object.fromEntries(Object.keys(rules).map(key => [key, number(form, key)])),
+    commercial: {
+      profitSplit: number(form, "profitSplit"), payoutFrequency: form.get("payoutFrequency"),
+      newsTrading: form.get("newsTrading") === "YES", weekendHolding: form.get("weekendHolding") === "YES",
+    },
+  };
+}
+
+function ChallengeConfigurationFields() {
+  return <>
+    {Object.entries(rules).map(([name, title]) => <Input name={name} label={title} key={name}
+      type="number" min="0" step={name === "minTradingDays" ? 1 : "any"} />)}
+    <Input name="profitSplit" label="Profit split (%)" type="number" min="0" max="100" />
+    <Select name="payoutFrequency" label="Payout frequency" items={PAYOUT_FREQUENCY_OPTIONS} />
+    <Select name="newsTrading" label="Allow news trading" items={["YES", "NO"]} />
+    <Select name="weekendHolding" label="Allow weekend holding" items={["YES", "NO"]} />
+  </>;
+}
+
+function DuplicateScopeField() {
+  return <Field label="Duplicate claims"><select name="duplicateScope" defaultValue="" required>
+    <option value="">Choose the approved policy</option>
+    <option value="ALLOCATION">One claim per student per allocation</option>
+    <option value="ENTITLEMENT">One claim per invitation</option>
+  </select></Field>;
+}
+
+function offerName(offer) {
+  const { phase1ProfitTarget, phase2ProfitTarget } = offer.offerSnapshot.rules;
+  const scope = offer.duplicateScope === "ALLOCATION" ? "Once per student" : "Per invitation";
+  return "$5,000 2-Step · " + phase1ProfitTarget + "% / " + phase2ProfitTarget + "% · " + scope;
+}
+
+function StudentOfferSettings({ api }) {
+  return <section className="px-panel" aria-label="Approved student account configurations">
+    <h3>Approved student account configurations</h3>
+    <AdminList api={api} path="/student-offers" empty="No standard configuration has been approved." render={offer => <article className="px-record" key={offer.studentOfferId}>
+      <h3>{offerName(offer)}</h3>
+      <Facts facts={[["Product-owner approval", offer.approvalEvidence], ["Approved", dateTime(offer.approvedAt)], ["Delivery", "Verified-recipient email"]]} />
+    </article>}>
+      {reload => <details><summary>Record an approved $5,000 2-Step configuration</summary>
+        <Submit title="Approve student configuration" onChange={reload}
+          confirmation="Record these exact Challenge rules, verified-recipient email delivery, and the selected duplicate-claim policy as approved?"
+          submit={form => write(api, "/student-offers", {
+            challengeConfiguration: challengeConfiguration(form), duplicateScope: form.get("duplicateScope"),
+            approvalEvidence: text(form, "approvalEvidence"), authoriseRecipientBoundEmail: form.get("authoriseEmail") === "on",
+          })}>
+          <Input name="approvalEvidence" label="Product-owner approval record" maxLength={240} />
+          <ChallengeConfigurationFields />
+          <DuplicateScopeField />
+          <label className="px-check"><input type="checkbox" name="authoriseEmail" required />The approval permits invitations bound to each student’s verified email.</label>
+        </Submit>
+      </details>}
+    </AdminList>
+  </section>;
+}
+
+function ApprovedStudentAllocation({ api, buildApi, onChange }) {
+  const read = useCallback(signal => readCollection(buildApi, "/student-offers", "studentOfferId", signal), [buildApi]);
+  const resource = useResource("student-offers", read);
+  const attempt = useRef(null);
+  return <DataState resource={resource}>{data => {
+    const offers = records(data) ?? [];
+    if (!offers.length) return <p className="partner-inline-note">Record the approved student configuration in Advanced settings to use standard allocations.</p>;
+    return <section className="px-panel">
+      <h3>Allocate student accounts</h3>
+      <Submit title="Create allocation" onChange={onChange} submit={async form => {
+        const body = { studentOfferId: form.get("studentOfferId"), quantity: number(form, "quantity"), expiresAt: iso(form, "expiresAt") };
+        const signature = JSON.stringify(body);
+        if (attempt.current?.signature !== signature) attempt.current = { signature, key: crypto.randomUUID() };
+        const allocation = await api("/student-allocations", { method: "POST", body, idempotencyKey: attempt.current.key });
+        if (!allocation?.allocationId) throw new Error("The allocation could not be confirmed.");
+        attempt.current = null;
+        return allocation;
+      }}>
+        <Field label="Approved account configuration"><select name="studentOfferId" defaultValue={offers.length === 1 ? offers[0].studentOfferId : ""} required>
+          <option value="">Choose the approved configuration</option>
+          {offers.map(offer => <option value={offer.studentOfferId} key={offer.studentOfferId}>{offerName(offer)}</option>)}
+        </select></Field>
+        <Input name="quantity" label="Number of accounts" type="number" min="1" max="100000" />
+        <Input name="expiresAt" label="Claim expiry (local time)" type="datetime-local" />
+      </Submit>
+    </section>;
+  }}</DataState>;
+}
+
+function Students({ api, buildApi, extras, partnerId }) {
   const [roster, setRoster] = useState(false);
   return <>
     <AdminList api={api} path="/student-allocations" empty="No student allocations have been created." render={(item, reload) => <article className="px-record" key={item.allocationId}>
-      <h3>Student allocation</h3>
+      <h3>{item.offerSnapshot?.accountSize === 5000 ? "$5,000 2-Step Challenge" : "Student allocation"}</h3>
       <Facts facts={[
-        ["Allocation ID", item.allocationId], ["Status", label(item.status)], ["Quantity", item.quantity], ["Reserved", item.reserved], ["Consumed", item.consumed],
-        ["Expiry", dateTime(item.expiresAt)], ["Offer revision", item.offerRevision],
+        ["Status", label(item.status)], ["Quantity", item.quantity], ["Available", item.available], ["Invitations", item.invitations],
+        ["Activations", item.activations], ["Claim expiry", dateTime(item.expiresAt)],
       ]} />
       <details><summary>Update allocation</summary><Submit title="Save allocation change" onChange={reload} submit={form => {
         const expiresAt = form.get("expiresAt");
@@ -295,37 +384,33 @@ function Students({ api, extras, partnerId }) {
         <Input name="quantity" label="New quantity" type="number" min="1" max="100000" required={false} />
         <Field label="New status"><select name="status"><option value="">Keep current status</option>{["ACTIVE", "SUSPENDED", "CLOSED"].map(value => <option key={value} value={value}>{label(value)}</option>)}</select></Field>
       </Submit></details>
+      <details><summary>Allocation record</summary><Facts facts={[
+        ["Allocation ID", item.allocationId], ["Offer revision", item.offerRevision], ["Approval reference", item.approvalReference],
+      ]} /></details>
     </article>}>
-      {reload => <details><summary>Prepare a student allocation</summary>
-        <p>Enter the approved Challenge Builder terms for this institution.</p>
+      {reload => <>
+        <ApprovedStudentAllocation {...{ api, buildApi }} onChange={reload} />
+        <details><summary>Advanced custom allocation</summary>
+        <p>Use this for separately approved institution-specific rules or an approved student roster.</p>
         <label className="px-check"><input type="checkbox" checked={roster} onChange={event => setRoster(event.target.checked)} />Use an approved email roster</label>
         <Submit title="Create student allocation" onChange={reload} submit={form => write(api, "/student-allocations", {
-          challengeConfiguration: { step: "2step", accountSize: number(form, "accountSize"),
-            rules: Object.fromEntries(Object.keys(rules).map(key => [key, number(form, key)])),
-            commercial: { profitSplit: number(form, "profitSplit"), payoutFrequency: form.get("payoutFrequency"), newsTrading: form.get("newsTrading") === "YES", weekendHolding: form.get("weekendHolding") === "YES" },
-          },
-          approvalReference: text(form, "approvalReference"), offerRevision: text(form, "offerRevision") || undefined,
+          challengeConfiguration: challengeConfiguration(form),
+          approvalEvidence: text(form, "approvalEvidence"),
           quantity: number(form, "quantity"), startsAt: iso(form, "startsAt"), expiresAt: iso(form, "expiresAt"),
           eligibility: { mode: roster ? "APPROVED_EMAILS" : "RECIPIENT_BOUND", duplicateScope: form.get("duplicateScope"), ...(roster && { approvedEmails: text(form, "approvedEmails").split(/\s+/) }) },
           distribution: form.getAll("distribution"),
         })}>
-          <Input name="approvalReference" label="Approval evidence reference" maxLength={240} />
-          <Input name="accountSize" label="Approved 2-Step account size (USD)" type="number" min="1" />
-          <Input name="offerRevision" label="Expected offer SHA-256 (optional)" pattern="[0-9a-f]{64}" required={false} />
+          <Input name="approvalEvidence" label="Product-owner approval record" maxLength={240} />
           <Input name="quantity" label="Quantity" type="number" min="1" max="100000" />
           <Input name="startsAt" label="Start (local time)" type="datetime-local" />
           <Input name="expiresAt" label="Expiry (local time)" type="datetime-local" />
-          <Select name="duplicateScope" label="Duplicate check scope" items={["ALLOCATION", "ENTITLEMENT"]} />
+          <DuplicateScopeField />
           {roster && <Field label="Approved email roster"><textarea name="approvedEmails" rows={3} required /></Field>}
           <fieldset><legend>Approved distribution</legend><label className="px-check"><input type="checkbox" name="distribution" value="EMAIL" />Email</label>
             {roster && <label className="px-check"><input type="checkbox" name="distribution" value="LINK" />Single-use links</label>}</fieldset>
-          {Object.entries(rules).map(([name, title]) => <Input name={name} label={title} key={name} type="number" min="0" step={name === "minTradingDays" ? 1 : "any"} />)}
-          <Input name="profitSplit" label="Profit split (%)" type="number" min="0" max="100" />
-          <Select name="payoutFrequency" label="Approved Builder payout frequency" items={PAYOUT_FREQUENCY_OPTIONS} />
-          <Select name="newsTrading" label="Allow news trading" items={["YES", "NO"]} />
-          <Select name="weekendHolding" label="Allow weekend holding" items={["YES", "NO"]} />
+          <ChallengeConfigurationFields />
         </Submit>
-      </details>}
+      </details></>}
     </AdminList>
     {extras?.readDistribution && <DistributionTracking partnerId={partnerId} read={extras.readDistribution} />}
   </>;
@@ -593,7 +678,7 @@ function Institution({ partnerId, initialSection, invitationNotice, buildApi, fl
               onClick={() => setSection(id)}>{name}</button>)}</nav>}
         </>}
         {Panel ? <Panel key={panel === "invitations" ? invitationRevision : panel}
-          {...{ api, flags, partnerId, extras, partner, onSection: setSection }} />
+          {...{ api, buildApi, flags, partnerId, extras, partner, onSection: setSection }} />
           : <p className="partner-inline-note">{
             { students: "Student allocation operations are paused.", marketing: "Promotions are paused. New campaigns and voucher issuance are unavailable.",
               analytics: "Institutional analytics are unavailable." }[panel]
@@ -690,7 +775,7 @@ function Workspace({ api, flags, proof, extras }) {
       <div hidden={view !== "registry"}><Registry resource={registry} onOpen={row => setSelection({ partnerId: row.partnerId })} onActions={setActions} /></div>
       {view === "applications" && <Applications key={refresh} api={api} refreshMetrics={reviews.reload}
         onProvision={flags?.activation ? application => setProvision({ application }) : undefined} />}
-      {view === "advanced" && <StandardAgreementSettings api={api} />}
+      {view === "advanced" && <><StandardAgreementSettings api={api} /><StudentOfferSettings api={api} /></>}
     </div>
     {selection && <Institution key={selection.partnerId} {...selection} buildApi={api} flags={flags} proof={proof} extras={extras}
       onChanged={registry.reload} onBack={() => {

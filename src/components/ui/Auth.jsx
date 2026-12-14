@@ -102,7 +102,8 @@ const inputClasses =
 
 function CheckboxRow({ checked, onChange, children }) {
   return (
-    <button type="button" onClick={onChange} className="flex items-start gap-2.5 text-left focus:outline-none">
+    <button type="button" role="checkbox" aria-checked={checked} onClick={onChange}
+      className="flex items-start gap-2.5 rounded-sm text-left focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
       <span
         className={`mt-0.5 flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-[4px] border transition-colors duration-150 ${
           checked ? "border-white bg-white" : "border-white/[0.18] bg-white/[0.02]"
@@ -424,7 +425,7 @@ function SignupForm({ onSwitchToLogin, onVerificationRequired, initialEmail = ""
 /*  Email verification                                                  */
 /* ------------------------------------------------------------------ */
 
-function VerifyEmail({ email, onBackToLogin, onAuthRedirect }) {
+function VerifyEmail({ email, onBackToLogin, onAuthRedirect, invitationFlow }) {
   const { resendSignupVerification } = useAuth();
   const [sending, setSending] = useState(false);
   const [notice, setNotice] = useState("");
@@ -462,7 +463,8 @@ function VerifyEmail({ email, onBackToLogin, onAuthRedirect }) {
         {email}
       </p>
       <p className="mt-5 text-center text-[12px] leading-5 text-neutral-500">
-        Open the email and select the verification link. Once verified, you&apos;ll be signed in automatically and returned to ACG.
+        {invitationFlow ? "Verify your email, then return to this tab or reopen the original invitation to continue."
+          : "Open the email and select the verification link. Once verified, you’ll be signed in automatically and returned to ACG."}
       </p>
 
       {notice && (
@@ -501,7 +503,7 @@ function VerifyEmail({ email, onBackToLogin, onAuthRedirect }) {
 /*  Root                                                                */
 /* ------------------------------------------------------------------ */
 
-export default function Auth({ onBack = () => {}, initialView = "login", initialEmail = "", lockInitialEmail = false, onAuthRedirect }) {
+export default function Auth({ onBack = () => {}, initialView = "login", initialEmail = "", lockInitialEmail = false, onAuthRedirect, invitationFlow = false }) {
   const [view, setView] = useState(initialView);
   const [verificationEmail, setVerificationEmail] = useState("");
 
@@ -525,6 +527,7 @@ export default function Auth({ onBack = () => {}, initialView = "login", initial
           ) : view === "verify-email" ? (
             <VerifyEmail
               email={verificationEmail}
+              invitationFlow={invitationFlow}
               onAuthRedirect={onAuthRedirect}
               onBackToLogin={() => setView("login")}
             />

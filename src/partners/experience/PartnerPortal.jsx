@@ -102,13 +102,11 @@ function Institution({ member, getAccessToken, tab, operations, proof, replaceTa
       {active === "claim" && <ClaimSection api={api} canManage={permissions.has("CLAIM_MANAGE") || permissions.has("STUDENT_INVITATION_MANAGE")}
         claimsEnabled={release?.students !== false} onChanged={refreshOverview} />}
       {active === "promote" && <PromoteSection api={api} canManage={permissions.has("CAMPAIGN_MANAGE")} operations={scopedOperations}
-        Proof={hasProof && !permissions.has("FINANCE_READ") ? proof?.ApprovedMarketingAssets : undefined}
-        marketingHref={hasProof && permissions.has("FINANCE_READ") && proof?.ApprovedMarketingAssets ? workspaceHref(member.partnerId, "earn") : undefined}
-        onEarn={replaceTab ? () => replaceTab("earn") : undefined}
+        Proof={hasProof ? proof?.ApprovedMarketingAssets : undefined}
         partnerId={member.partnerId} slug={member.slug} referralEnabled={release?.commerce === true} promotionsEnabled={release?.promotions === true} />}
       {active === "earn" && <EarnSection api={api} canWithdraw={permissions.has("WITHDRAWAL_REQUEST")} canReadMetrics={permissions.has("ANALYTICS_READ")}
         readWithdrawal={scopedOperations?.readWithdrawal} saveSettlementDestination={scopedOperations?.saveSettlementDestination}
-        Analytics={permissions.has("ANALYTICS_READ") ? proof?.InstitutionalAchievements : undefined} Assets={hasProof ? proof?.ApprovedMarketingAssets : undefined}
+        Analytics={permissions.has("ANALYTICS_READ") ? proof?.InstitutionalAchievements : undefined}
         partnerId={member.partnerId} commissionEnabled={release?.commerce === true} settlementsEnabled={release?.settlements === true} onChanged={refreshOverview} />}
       {!active && <Feedback>No workspace sections are assigned to your membership.</Feedback>}
     </div>

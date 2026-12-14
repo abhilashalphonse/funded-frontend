@@ -19,6 +19,23 @@ function InvitationError({ error, onRetry }) {
   </Feedback>;
 }
 
+function useInvitationSession(path, token, user, getAccessToken) {
+  const read = useCallback(signal => partnerRequest(path + "/session", { getAccessToken, signal }), [path, getAccessToken]);
+  return useResource(token && user ? user.id + ":" + (user.email_confirmed_at ?? "") : null, read);
+}
+
+function SwitchAccount({ signOut, onSwitched }) {
+  const action = useAction();
+  return <div>
+    <button className="px-button px-secondary" type="button" disabled={action.busy} onClick={() => action.run(async () => {
+      const { error } = await signOut();
+      if (error) throw error;
+      onSwitched();
+    })}>Use another account</button>
+    <ActionFeedback action={action} />
+  </div>;
+}
+
 export function AgreementDocument({ agreement }) {
   const url = safeLink(agreement?.documentUrl || agreement?.documentReference);
   return <>
@@ -42,48 +59,63 @@ function getToken() {
 export function PartnerInvitationPage({ token = getToken(), onAuthRedirect, navigate = href => window.location.assign(href) }) {
   const { user, getAccessToken, signOut } = useAuth();
   const [started, setStarted] = useState(false);
-  const [mfaVerified, setMfaVerified] = useState(false);
   const assurance = useResource(user && token ? user.id : null, readAssurance);
   const path = "/invitations/" + pathPart(token);
   const read = useCallback(signal => partnerRequest(path, { signal }), [path]);
   const invite = useResource(token, read);
+  const session = useInvitationSession(path, token, user, getAccessToken);
   const action = useAction();
   const data = invite.data;
-  if (started && !user && data && !invite.error) {
-    return <Auth onBack={() => setStarted(false)} initialView="login" onAuthRedirect={onAuthRedirect} />;
+  if (started && !user && token) {
+    return <Auth onBack={() => setStarted(false)} initialView="login" onAuthRedirect={onAuthRedirect} invitationFlow />;
   }
   if (!token) return <Journey title="Invitation unavailable"><Feedback>Open the complete invitation link from ACG Funded.</Feedback></Journey>;
-  if (user && data && assurance.data && assurance.data !== "aal2" && !mfaVerified) {
+  if (user && session.data?.partnerId) return <Journey title="Your partnership is active">
+    <a className="px-button" href={workspaceHref(session.data.partnerId)}>Open Partner Portal</a>
+  </Journey>;
+  if (user && session.data?.eligible && data && assurance.data && assurance.data !== "aal2") {
     return <Journey title="Secure your partnership" brand={data}>
-      <PartnerMfa onVerified={() => { setMfaVerified(true); assurance.reload(); }} />
-      <button className="px-button px-secondary" type="button" onClick={() => { setMfaVerified(false); void signOut(); }}>Use another account</button>
+      <PartnerMfa onVerified={assurance.reload} />
+      <SwitchAccount signOut={signOut} onSwitched={() => setStarted(true)} />
     </Journey>;
   }
   return <Journey title="Activate your partnership" brand={data}>
-    {invite.error ? <><InvitationError error={invite.error} onRetry={invite.reload} />
-      {isEnded(invite.error) && <a className="px-button px-secondary" href={workspaceHref()}>Partner Sign In</a>}</>
+    {user && session.loading ? <Feedback>Checking your invitation and account…</Feedback>
+      : user && session.error && !isEnded(session.error) ? <><InvitationError error={session.error} onRetry={session.reload} />
+        <SwitchAccount signOut={signOut} onSwitched={() => setStarted(true)} /></>
+      : invite.error || (user && session.error) ? <>
+        <InvitationError error={invite.error ?? session.error} onRetry={() => { invite.reload(); session.reload(); }} />
+        {isEnded(invite.error ?? session.error) && <>
+          <p>Ask your ACG Funded contact for a new invitation. If you already accepted it, open the Partner Portal.</p>
+          <div className="px-actions">
+            <a className="px-button px-secondary" href={workspaceHref()}>Partner Sign In</a>
+            {user && <SwitchAccount signOut={signOut} onSwitched={() => setStarted(true)} />}
+          </div>
+        </>}
+      </>
       : <DataState resource={invite} loading="Checking your invitation…">{invitation => {
         const agreement = invitation?.agreement;
         return <>
-          <p>Use your ACG Funded account to activate the institutional workspace.</p>
+          <p>Use the email address that received this invitation to activate your partnership.</p>
           {invitation?.expiresAt && <Facts facts={[["Invitation expires", dateTime(invitation.expiresAt)]]} />}
           {!user ? <button className="px-button" type="button" onClick={() => setStarted(true)}>Sign in or create an account</button>
             : <DataState resource={assurance} loading="Checking your session…">{aal => aal === "aal2" ? <form className="px-form" onSubmit={event => {
               event.preventDefault();
               void action.run(async () => {
-                const result = await partnerRequest(path + "/accept", {
-                  getAccessToken, method: "POST",
-                  body: { documentSha256: agreement.documentSha256 },
-                });
-                const membership = result?.membership ?? result;
-                if (membership?.status !== "ACTIVE" || !membership.partnerId) throw new Error("Activation could not be confirmed.");
-                navigate(workspaceHref(membership.partnerId));
+                try {
+                  const result = await partnerRequest(path + "/accept", {
+                    getAccessToken, method: "POST", body: { documentSha256: agreement.documentSha256 },
+                  });
+                  const membership = result?.membership ?? result;
+                  if (membership?.status !== "ACTIVE" || !membership.partnerId) throw new Error("Activation could not be confirmed.");
+                  navigate(workspaceHref(membership.partnerId));
+                } finally { session.reload(); }
               });
             }}>
               {agreement && <><AgreementDocument agreement={agreement} /><label className="px-check"><input type="checkbox" required />I accept these partnership terms.</label></>}
               <div className="px-actions">
                 <button className="px-button" disabled={action.busy || !agreement?.documentSha256 || !canReadAgreement(agreement)}>{action.busy ? "Activating…" : agreement ? "Accept terms and activate" : "Continue activation"}</button>
-                <button type="button" className="px-button px-secondary" onClick={() => { setMfaVerified(false); void signOut(); }}>Use another account</button>
+                <SwitchAccount signOut={signOut} onSwitched={() => setStarted(true)} />
               </div>
             </form> : <Feedback>Confirming your verified session…</Feedback>}</DataState>}
           <ActionFeedback action={action} />
@@ -112,9 +144,10 @@ function Progress({ redemption, getAccessToken }) {
         if (updated?.redemptionId !== id) throw new Error("Provisioning status could not be verified.");
         setCurrent(updated);
         setError(null);
-        if (!isProvisioned(updated) && ++attempts < 15) timer = setTimeout(check, 2000);
       } catch (issue) {
         if (!controller.signal.aborted) setError(issue);
+      } finally {
+        if (!controller.signal.aborted && ++attempts < 15) timer = setTimeout(check, 2000);
       }
     };
     timer = setTimeout(check, round ? 0 : 1250);
@@ -154,86 +187,67 @@ function ChallengeOffer({ claim }) {
   ]} />;
 }
 
-async function claimStorageKey(token, subject) {
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  return "acg:claim:" + subject + ":" + Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
-}
-
-function storedClaim(key) {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key) || "null");
-    return saved?.key && saved?.offerRevision ? saved : null;
-  } catch {
-    return null;
-  }
-}
-
-function persistClaim(key, value) {
-  try {
-    sessionStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // The in-memory attempt remains usable when storage is disabled.
-  }
-}
-
 export function StudentClaimPage({ token = getToken(), onAuthRedirect }) {
-  const { user, getAccessToken } = useAuth();
-  const [started, setStarted] = useState(false);
+  const { user, getAccessToken, signOut } = useAuth();
+  const [authView, setAuthView] = useState(null);
   const [redemption, setRedemption] = useState(null);
   const path = "/claims/" + pathPart(token);
   const read = useCallback(signal => partnerRequest(path, { signal }), [path]);
   const claim = useResource(token, read);
+  const session = useInvitationSession(path, token, user, getAccessToken);
   const action = useAction();
   const operationKey = useRef(null);
-  const subjectId = user?.id;
-  const readStoredClaim = useCallback(async () => {
-    const key = await claimStorageKey(token, subjectId);
-    return { key, attempt: storedClaim(key) };
-  }, [token, subjectId]);
-  const recovery = useResource(token && user ? token + ":" + user.id : null, readStoredClaim);
   const scopedRedemption = redemption?.subject === user?.id && redemption?.token === token ? redemption.data : null;
-  if (started && !user && claim.data && !claim.error) {
-    return <Auth onBack={() => setStarted(false)} initialView="signup" onAuthRedirect={onAuthRedirect} />;
+  if (authView && !user && token) {
+    return <Auth onBack={() => setAuthView(null)} initialView={authView} onAuthRedirect={onAuthRedirect} invitationFlow />;
   }
   if (!token) return <Journey title="Claim link unavailable"><Feedback>Open the complete invitation link from your institution.</Feedback></Journey>;
   const offer = claim.data;
   const canReview = offer?.offer?.accountSize === 5000 && offer.offer.step === "2step"
     && offer.offer.rules && offer.offer.commercial && /^[a-f0-9]{64}$/.test(offer.offerRevision || "");
-  const saved = recovery.data?.attempt;
-  const progress = scopedRedemption || (saved?.redemptionId ? { redemptionId: saved.redemptionId, state: "PENDING" } : null);
+  const progress = scopedRedemption || session.data?.redemption;
   const redeem = offerRevision => {
     const subject = user.id;
     void action.run(async () => {
-      const storageKey = recovery.data?.key || await claimStorageKey(token, subject);
-      const previous = operationKey.current?.storageKey === storageKey ? operationKey.current : storedClaim(storageKey);
-      const attempt = previous?.offerRevision === offerRevision
-        ? { ...previous, storageKey }
-        : { storageKey, key: crypto.randomUUID(), offerRevision };
-      operationKey.current = attempt;
-      persistClaim(storageKey, { key: attempt.key, offerRevision });
-      const data = await partnerRequest(path + "/redeem", {
-        method: "POST", getAccessToken, idempotencyKey: attempt.key, body: { offerRevision },
-      });
-      if (!data?.redemptionId) throw new Error("Claim confirmation is unavailable. Try again to check the same claim.");
-      persistClaim(storageKey, { key: attempt.key, offerRevision, redemptionId: data.redemptionId });
-      setRedemption({ token, subject, data });
+      const signature = JSON.stringify([token, subject, offerRevision]);
+      if (operationKey.current?.signature !== signature) operationKey.current = { signature, key: crypto.randomUUID() };
+      try {
+        const data = await partnerRequest(path + "/redeem", {
+          method: "POST", getAccessToken, idempotencyKey: operationKey.current.key, body: { offerRevision },
+        });
+        if (!data?.redemptionId) throw new Error("Activation could not be confirmed. We’ll check for your existing claim.");
+        setRedemption({ token, subject, data });
+      } finally { session.reload(); }
     });
   };
   return <Journey title="2-Step Flagship Challenge" brand={offer}>
     {progress ? <Progress key={progress.redemptionId} redemption={progress} getAccessToken={getAccessToken} />
-      : claim.error ? recovery.loading ? <Feedback>Checking for a previous claim…</Feedback>
-        : saved ? <>
-          <Feedback>Resume checking the activation you previously requested.</Feedback>
-          <button type="button" className="px-button" disabled={action.busy} onClick={() => redeem(saved.offerRevision)}>{action.busy ? "Checking…" : "Resume activation"}</button>
-          <ActionFeedback action={action} />
-        </> : <InvitationError error={claim.error} onRetry={claim.reload} />
+      : user && session.loading ? <Feedback>Checking your invitation and activation status…</Feedback>
+      : user && session.error && !isEnded(session.error) ? <>
+        <InvitationError error={session.error} onRetry={session.reload} />
+        <SwitchAccount signOut={signOut} onSwitched={() => setAuthView("login")} />
+      </>
+      : claim.error || (user && session.error) ? <>
+        <InvitationError error={claim.error ?? session.error} onRetry={() => { claim.reload(); session.reload(); }} />
+        {isEnded(claim.error ?? session.error) && <>
+          <p>Ask your institution for a new link. If you already activated, sign in with the invited account to recover your Challenge.</p>
+          {user ? <SwitchAccount signOut={signOut} onSwitched={() => setAuthView("login")} />
+            : <button type="button" className="px-button px-secondary" onClick={() => setAuthView("login")}>Sign in to recover activation</button>}
+        </>}
+      </>
         : <DataState resource={claim} loading="Checking your claim link…">{() => <>
           {!canReview ? <Feedback>The approved challenge rules are currently unavailable.</Feedback> : <>
             <ChallengeOffer claim={offer} />
-            {!user ? <button type="button" className="px-button" onClick={() => setStarted(true)}>Sign in to claim</button>
+            {!user ? <>
+              <p>Use the email address your institution invited.</p>
+              <div className="px-actions">
+                <button type="button" className="px-button" onClick={() => setAuthView("login")}>Sign in</button>
+                <button type="button" className="px-button px-secondary" onClick={() => setAuthView("signup")}>Create account</button>
+              </div>
+            </>
               : <form className="px-form" onSubmit={event => { event.preventDefault(); redeem(offer.offerRevision); }}>
                 <label className="px-check"><input type="checkbox" required />I have read and accept the challenge rules.</label>
-                <div><button className="px-button" disabled={action.busy || recovery.loading}>{action.busy ? "Claiming…" : "Claim my challenge"}</button></div>
+                <div><button className="px-button" disabled={action.busy || !session.data?.eligible}>{action.busy ? "Activating…" : "Activate challenge"}</button></div>
                 <ActionFeedback action={action} />
               </form>}
           </>}
