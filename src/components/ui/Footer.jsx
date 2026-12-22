@@ -18,7 +18,7 @@ const LEGAL_LINKS = [
   { label: 'Privacy Policy', href: '/legal/privacy-policy' },
 ];
 
-export default function Footer() {
+export default function Footer({ homeHref = '' }) {
   return (
     <footer className="bg-[#05060A] border-t border-white/[0.08] pt-16 pb-10">
       <div className="max-w-[1224px] mx-auto px-6">
@@ -37,7 +37,7 @@ export default function Footer() {
               {FOOTER_LINKS.map((link) => (
                 <li key={link.label}>
                   <a
-                    href={link.href}
+                    href={link.href.startsWith('#') ? homeHref + link.href : link.href}
                     className="text-sm text-[#888888] hover:text-white transition-colors duration-200"
                   >
                     {link.label}
