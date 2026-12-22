@@ -153,10 +153,16 @@ function CryptoPaymentPanel({ method, onMethodChange }) {
 }
 
 function Terms({ checked, onChange }) {
-  return <label className="flex cursor-pointer items-start gap-2.5 text-xs text-zinc-500">
-    <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 accent-white" />
-    <span>I agree to the <span className="text-zinc-300">Terms & Conditions</span> and <span className="text-zinc-300">Refund Policy</span>.</span>
-  </label>;
+  const id = React.useId();
+  return <div className="flex items-start gap-2.5 text-xs text-zinc-400">
+    <input id={id} type="checkbox" aria-labelledby={`${id}-text`} checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-white" />
+    <span id={`${id}-text`}>
+      <label htmlFor={id} className="cursor-pointer">I agree to the</label>{" "}
+      <a href="/legal/terms-and-conditions" target="_blank" rel="noopener noreferrer" className="text-zinc-200 underline underline-offset-2">Terms &amp; Conditions</a>
+      {" and "}
+      <a href="/legal/refund-policy" target="_blank" rel="noopener noreferrer" className="text-zinc-200 underline underline-offset-2">Refund Policy</a>.
+    </span>
+  </div>;
 }
 
 function PaymentSection({ plan, email, onEmailChange, emailLocked = false, onSignIn, getAccessToken, isAuthenticated = false, onDashboard, onSetupAccount, onPriceChanged }) {

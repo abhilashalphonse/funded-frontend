@@ -168,7 +168,9 @@ export function getLegalPage(pathname) {
 export default function LegalPage({ page }) {
   useEffect(() => {
     document.title = `${page.title} | ACG Funded`;
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    const section = document.getElementById(window.location.hash.slice(1));
+    if (section) section.scrollIntoView();
+    else window.scrollTo({ top: 0, behavior: 'auto' });
 
     return () => {
       document.title = 'ACG Funded';
@@ -202,7 +204,7 @@ export default function LegalPage({ page }) {
         <article className="mt-10 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-6 py-7 sm:px-9 sm:py-9">
           <div
             className="
-              space-y-5 text-[14px] leading-7 text-[#A4A8B1]
+              space-y-5 text-[14px] leading-7 text-[#A4A8B1] [overflow-wrap:anywhere]
               [&_h2]:pt-7 [&_h2]:text-lg [&_h2]:font-semibold [&_h2]:tracking-[-0.02em] [&_h2]:text-white
               [&_h3]:pt-5 [&_h3]:text-[15px] [&_h3]:font-semibold [&_h3]:text-white
               [&_ul]:ml-5 [&_ul]:list-disc [&_ul]:space-y-2
