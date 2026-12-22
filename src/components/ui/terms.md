@@ -156,13 +156,13 @@ ACG Funded does not guarantee that successfully completing an Evaluation will re
 
 ## 9. Trading Rules
 
-Users must comply with the trading rules applicable to their account.
+You must follow the rules for the product and account you selected. If the specific product terms you accepted at checkout expressly differ from a general trading or reward rule in these Terms, the specific terms govern that difference for that product. All other applicable rules continue to apply.
 
 The [Trading Rules](/rules) and the rules shown in the Challenge Builder, at checkout and in your trader dashboard form part of these Terms.
 
 Risk limits are calculated according to the methodology displayed for the relevant program.
 
-The parameters confirmed at checkout for your account take precedence over general examples and marketing materials. Your selections for News Trading and Weekend Holding carry forward to Phase 2, where applicable, and to your ACG Master account. The [Trading Rules](/rules) explain how monitoring and enforcement work.
+The parameters confirmed at checkout for your account take precedence over general examples and marketing materials. For 1-Step and 2-Step Challenges, your selections for News Trading and Weekend Holding carry forward to Phase 2, where applicable, and to your ACG Master account. The [Trading Rules](/rules) explain how monitoring and enforcement work.
 
 ## 10. Prohibited Trading Practices
 
@@ -194,7 +194,9 @@ You must not intentionally exploit characteristics of simulated trading that cou
 
 ### 10.4 Hedging
 
-You must not intentionally hold opposing positions to offset the same market exposure, whether in one account or across multiple accounts. You must not use hedging to bypass challenge requirements or risk limits.
+On Challenge and ACG Master accounts, you must not intentionally hold opposing positions to offset the same market exposure, whether in one account or across multiple accounts. This restriction also applies to Free Trials.
+
+The ACG Instant V5 customer terms allow hedging within the same Instant account. Cross-account, coordinated group and external broker hedging remain prohibited. You must not use hedging to bypass challenge requirements or risk limits.
 
 This includes coordinated hedging:
 
@@ -559,7 +561,7 @@ Failure by ACG Funded to enforce any provision of these Terms does not constitut
 
 ## 40. Entire Agreement
 
-These Terms, the [Refund Policy](/legal/refund-policy), [Complaints Policy](/legal/complaints-policy), [Privacy Policy](/legal/privacy-policy), [Funded Account Disclaimer](/legal/funded-account-disclaimer), the [Trading Rules](/rules) applicable to your account and any applicable Funded Account Agreement constitute the entire agreement between you and the Company for the Services.
+These Terms, the specific product terms you accepted at checkout, the [Refund Policy](/legal/refund-policy), [Complaints Policy](/legal/complaints-policy), [Privacy Policy](/legal/privacy-policy), [Funded Account Disclaimer](/legal/funded-account-disclaimer), the [Trading Rules](/rules) applicable to your account and any applicable Funded Account Agreement constitute the entire agreement between you and the Company for the Services.
 
 ## 41. Contact
 
