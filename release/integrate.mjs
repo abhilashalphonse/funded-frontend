@@ -2,6 +2,7 @@
 // Pinned widget and public navigation adapters. Preserve the existing portal,
 // focus trapping, mobile layout, auth context, history and polling.
 import { createHash } from 'node:crypto';
+import { integrateHistory as archivedHistory } from "./historyBaseline.mjs";
 import { integrateHistory } from "./payoutHistory.mjs";
 import { includePartners, addStyles } from './partners.mjs';
 import assert from 'node:assert/strict';
@@ -66,6 +67,17 @@ export function integrate(original, pins) {
       source = source.replaceAll(before.slice(8), after.slice(8).replace(version, priorRevision));
     }
     output.set(names.get(file).replace(version, priorRevision), Buffer.from(source));
+  }
+  // Preserve the last read-only graph for already-open tabs.
+  const archived = archivedHistory(partners);
+  const oldRevision = digest(archived).slice(0, 12);
+  assert.equal(oldRevision, "a43c27530046");
+  for (const file of chunks) {
+    let source = file === root ? archived : original.get(file).toString();
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, oldRevision));
+    }
+    output.set(names.get(file).replace(version, oldRevision), Buffer.from(source));
   }
   const updated = integrateHistory(partners);
   const revision = digest(updated).slice(0, 12);
