@@ -3,6 +3,7 @@
 // focus trapping, mobile layout, auth context, history and polling.
 import { createHash } from 'node:crypto';
 import { integrateHistory as archivedHistory } from "./historyBaseline.mjs";
+import { integrateHistory as approvalBaseline } from "./approvalBaseline.mjs";
 import { integrateHistory } from "./payoutHistory.mjs";
 import { includePartners, addStyles } from './partners.mjs';
 import assert from 'node:assert/strict';
@@ -78,6 +79,17 @@ export function integrate(original, pins) {
       source = source.replaceAll(before.slice(8), after.slice(8).replace(version, oldRevision));
     }
     output.set(names.get(file).replace(version, oldRevision), Buffer.from(source));
+  }
+  // Keep the first email approval bundle available for existing tabs.
+  const approvalOnly = approvalBaseline(partners);
+  const approvalRevision = digest(approvalOnly).slice(0, 12);
+  assert.equal(approvalRevision, "0b2de6b484a9");
+  for (const file of chunks) {
+    let source = file === root ? approvalOnly : original.get(file).toString();
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, approvalRevision));
+    }
+    output.set(names.get(file).replace(version, approvalRevision), Buffer.from(source));
   }
   const updated = integrateHistory(partners);
   const revision = digest(updated).slice(0, 12);
