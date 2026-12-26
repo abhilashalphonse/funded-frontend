@@ -32,12 +32,14 @@ export default function SupportAssistant() {
   const [messages, setMessages] = useState([
     {
       role: "assistant",
-      content: "Hi — I’m ACG Support. I can help with challenge rules, ACG Trader, payments, account access and general payout questions.",
+      content: "Hi — I’m ACG Support. I can help with Instant and Challenge rules, ACG Trader, payments, account access and general payout questions.",
     },
   ]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [status, setStatus] = useState("OPEN");
+  const humanReplied = status === "ESCALATED" && messages.findLast(message => message.role === "assistant")?.source === "human";
+  const humanStatus = humanReplied ? "Human support" : "In the human support queue";
   const [error, setError] = useState("");
   const scrollRef = useRef(null);
   const sessionId = useMemo(() => supportSessionId(), []);
@@ -91,7 +93,7 @@ export default function SupportAssistant() {
     const text = String(prefill ?? input).trim();
     if (!text || sending) return;
 
-    setInput("");
+    if (prefill == null) setInput("");
     setError("");
     setMessages(current => [...current, { role: "user", content: text }]);
     setSending(true);
@@ -125,7 +127,7 @@ export default function SupportAssistant() {
       setStatus(payload.data.status || "OPEN");
 
       if (payload.data.answer) {
-        setMessages(current => [...current, { role: "assistant", content: payload.data.answer, source: payload.data.handler === "HUMAN" ? "human" : "ai" }]);
+        setMessages(current => [...current, { role: "assistant", content: payload.data.answer, source: "ai" }]);
       } else if (payload.data.humanOwned !== true) {
         throw new Error("Support did not return a response.");
       }
@@ -144,12 +146,10 @@ export default function SupportAssistant() {
   }
 
   async function requestHuman() {
-    if (!conversationId || sending) {
-      setMessages(current => [
-        ...current,
-        { role: "assistant", content: "Send me a short description first and I’ll attach it to the support handoff." },
-      ]);
-      return;
+    if (sending || status === "ESCALATED") return;
+    if (!conversationId || status === "CLOSED") {
+      // Start a case directly. Keep any unsent draft for the customer to add.
+      return sendMessage("Talk to a person");
     }
 
     setSending(true);
@@ -168,15 +168,11 @@ export default function SupportAssistant() {
           body: JSON.stringify({ sessionId, reason: "CUSTOMER_REQUESTED" }),
         },
       );
-      if (!response.ok) throw new Error("Unable to request human support.");
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.data?.status !== "ESCALATED") {
+        throw new Error("Unable to request human support. Please try again.");
+      }
       setStatus("ESCALATED");
-      setMessages(current => [
-        ...current,
-        {
-          role: "assistant",
-          content: "This conversation is now flagged for human review. You won’t need to repeat the details already in this chat.",
-        },
-      ]);
     } catch (requestError) {
       setError(requestError?.message || "Unable to request human support.");
     } finally {
@@ -218,7 +214,7 @@ export default function SupportAssistant() {
                     </div>
                     <p className="mt-1 truncate text-[11px] text-zinc-500">
                       {status === "ESCALATED"
-                        ? "Human support active"
+                        ? humanStatus
                         : user
                           ? "Account-aware support"
                           : "Typically replies instantly"}
@@ -238,13 +234,13 @@ export default function SupportAssistant() {
 
               {status !== "ESCALATED" && (
                 <p className="mt-4 max-w-[300px] text-[12px] leading-5 text-zinc-400">
-                  Ask about your challenge, account, payment, payout eligibility or ACG Trader.
+                  Ask about Instant, Challenges, account access, payment, payout eligibility or ACG Trader.
                 </p>
               )}
 
               {status === "ESCALATED" && (
                 <div className="mt-4 rounded-xl border border-amber-400/15 bg-amber-400/[0.06] px-3 py-2.5 text-[11px] leading-5 text-amber-200">
-                  Human support is handling this conversation. AI auto-replies are paused until support returns the case to AI.
+                  AI replies are paused. The support team can see your chat and any details you add here.
                 </div>
               )}
             </header>
@@ -344,7 +340,7 @@ export default function SupportAssistant() {
                   className="inline-flex items-center gap-1.5 text-[10px] text-zinc-500 transition hover:text-zinc-300 disabled:cursor-default disabled:text-zinc-700"
                 >
                   <UserRound size={11} />
-                  {status === "ESCALATED" ? "Human support active" : "Talk to a person"}
+                  {status === "ESCALATED" ? humanStatus : "Talk to a person"}
                 </button>
                 <span className="text-right text-[9px] text-zinc-700">Never share passwords or private keys</span>
               </div>
