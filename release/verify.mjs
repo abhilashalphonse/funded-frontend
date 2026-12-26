@@ -28,6 +28,7 @@ export function verify(read) {
     'Public partner navigation': ['/partners#institutional', '/partners#affiliate', 'Partner Login', 'partners-mobile-links', 'partners-desktop-links'],
     'Partner portal': ['/partners/portal', '/partners/invitations', '/partners/claims'],
     'Instant': ['/api/instant/catalog', '/api/instant/checkout', 'ACG Rewards'],
+    "Payout history": ["Read-only payout history", "/audit?view=payout-history", "No personal signature on file"],
     'Admin': ['Command Center', 'Trading Accounts', '/api/admin', '/overview'],
     'Customer': ['/api/customer/workspace', '/api/payments', '/rules', '/legal/terms-and-conditions'],
     'Support': ['/api/support/message', '/api/support/conversations/', '/escalate', 'humanOwned', 'In the human support queue', 'Talk to a person'],
