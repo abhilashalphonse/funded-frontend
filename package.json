@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node release/build.mjs && node release/verify.mjs",
+    "build:source": "vite build && node release/verify.mjs",
     "test": "node --test tests/*.test.js",
     "lint": "eslint .",
     "preview": "vite preview"
