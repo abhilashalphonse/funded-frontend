@@ -22,6 +22,12 @@ test("owner email confirmation is available only for eligible requests after a s
   const display = (fields={},override={}) => renderToStaticMarkup(react.createElement(PayoutHistory,{
     react,adminFetch:()=>assert.fail(),data:{view:"payout-history",readOnly:false,approvalMethod:"EMAIL_OTP",
     pagination:{total:1},rows:[{...row,...fields}],...override} }));
+  const approved={recordedStatus:"APPROVED",ownerEmailVerified:true,canConfirm:true};
+  assert.match(display(approved),/Send payment confirmation code/);
+  assert.doesNotMatch(display(approved,{readOnly:true}),/<button|<input/);
+  for(const item of [{incidentReview:true},{recordedStatus:"PAID"},{ownerEmailVerified:false},{canConfirm:false}]) {
+    assert.doesNotMatch(display({...approved,...item}),/Send payment confirmation code/);
+  }
   assert.match(display(),/Send owner email code/);
   assert.doesNotMatch(display({},{readOnly:true}),/Send owner email code/);
   assert.doesNotMatch(display({},{approvalMethod:null}),/Send owner email code/);
