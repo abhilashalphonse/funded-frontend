@@ -1,7 +1,8 @@
 // Temporary recovery adapter for Pages a5ed344b. Never apply this to another build.
-// Only the verified widget region is editable. Preserve the existing portal,
+// Pinned widget and public navigation adapters. Preserve the existing portal,
 // focus trapping, mobile layout, auth context, history and polling.
 import { createHash } from 'node:crypto';
+import { includePartners, addStyles } from './partners.mjs';
 import assert from 'node:assert/strict';
 
 export const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -53,6 +54,17 @@ export function integrate(original, pins) {
       source = source.replaceAll(before.slice(8), after.slice(8));
     }
     output.set(names.get(file) || file, Buffer.from(source));
+  }
+  // Keep the entire support release for clients with cached HTML.
+  const updated = includePartners(patched);
+  const revision = digest(updated).slice(0, 12);
+  for (const file of [...chunks, '/index.html']) {
+    let source = file === root ? updated : original.get(file).toString();
+    if (file === '/index.html') source = addStyles(source);
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, revision));
+    }
+    output.set((names.get(file) || file).replace(version, revision), Buffer.from(source));
   }
   return output;
 }

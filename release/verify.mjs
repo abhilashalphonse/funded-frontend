@@ -25,6 +25,7 @@ export function verify(read) {
   const text = [...js.values()].join('\n');
   const required = {
     'Partner administration': ['instituteManagement', 'ACG Partners', 'Partnership management', 'Create & Send Invitation', 'SUPER_ADMIN', 'aal2'],
+    'Public partner navigation': ['/partners#institutional', '/partners#affiliate', 'Partner Login', 'partners-mobile-links', 'partners-desktop-links'],
     'Partner portal': ['/partners/portal', '/partners/invitations', '/partners/claims'],
     'Instant': ['/api/instant/catalog', '/api/instant/checkout', 'ACG Rewards'],
     'Admin': ['Command Center', 'Trading Accounts', '/api/admin', '/overview'],
