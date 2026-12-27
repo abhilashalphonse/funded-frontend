@@ -1,3 +1,4 @@
+import { referralAccess, updatePartnerAdmin } from "./referralAccess.mjs";
 import { integrateMaster } from "./masterRequest.mjs";
 // Temporary recovery adapter for Pages a5ed344b. Never apply this to another build.
 // Pinned widget and public navigation adapters. Preserve the existing portal,
@@ -102,11 +103,22 @@ export function integrate(original, pins) {
     }
     output.set(names.get(file).replace(version, receiptRevision), Buffer.from(source));
   }
-  const updated = integrateMaster(receipt);
+  const manual = integrateMaster(receipt);
+  const manualRevision = digest(manual).slice(0,12);
+  assert.equal(manualRevision,"38deade2ce83");
+  for (const file of chunks) {
+    let source = file === root ? manual : original.get(file).toString();
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, manualRevision));
+    }
+    output.set(names.get(file).replace(version, manualRevision), Buffer.from(source));
+  }
+  const updated = referralAccess(manual);
   const revision = digest(updated).slice(0, 12);
   for (const file of [...chunks, '/index.html']) {
     let source = file === root ? updated : original.get(file).toString();
     if (file === '/index.html') source = addStyles(source);
+    if (file === '/assets/PartnersAdmin-BNW9A3SE.js') source = updatePartnerAdmin(source);
     for (const [before, after] of names) {
       source = source.replaceAll(before.slice(8), after.slice(8).replace(version, revision));
     }
