@@ -1,3 +1,4 @@
+import { integratePartnerManual } from "./partnerManual.mjs";
 import { instantBitcoin } from "./instantBitcoin.mjs";
 import { referralAccess, updatePartnerAdmin } from "./referralAccess.mjs";
 import { integrateMaster } from "./masterRequest.mjs";
@@ -125,7 +126,18 @@ export function integrate(original, pins) {
     }
     output.set(names.get(file).replace(version, referralRevision), Buffer.from(source));
   }
-  const updated = instantBitcoin(referral);
+  const instant = instantBitcoin(referral);
+  const instantRevision = digest(instant).slice(0,12);
+  assert.equal(instantRevision,"b26d902182ba");
+  for (const file of chunks) {
+    let source = file === root ? instant : original.get(file).toString();
+    if (file === '/assets/PartnersAdmin-BNW9A3SE.js') source = updatePartnerAdmin(source);
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, instantRevision));
+    }
+    output.set(names.get(file).replace(version, instantRevision), Buffer.from(source));
+  }
+  const updated = integratePartnerManual(instant);
   const revision = digest(updated).slice(0, 12);
   for (const file of [...chunks, '/index.html']) {
     let source = file === root ? updated : original.get(file).toString();
