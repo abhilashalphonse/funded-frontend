@@ -1,3 +1,4 @@
+import { integrateMaster } from "./masterRequest.mjs";
 // Temporary recovery adapter for Pages a5ed344b. Never apply this to another build.
 // Pinned widget and public navigation adapters. Preserve the existing portal,
 // focus trapping, mobile layout, auth context, history and polling.
@@ -91,7 +92,17 @@ export function integrate(original, pins) {
     }
     output.set(names.get(file).replace(version, approvalRevision), Buffer.from(source));
   }
-  const updated = integrateHistory(partners);
+  const receipt = integrateHistory(partners);
+  const receiptRevision = digest(receipt).slice(0,12);
+  assert.equal(receiptRevision,"2caea0599267");
+  for (const file of chunks) {
+    let source = file === root ? receipt : original.get(file).toString();
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, receiptRevision));
+    }
+    output.set(names.get(file).replace(version, receiptRevision), Buffer.from(source));
+  }
+  const updated = integrateMaster(receipt);
   const revision = digest(updated).slice(0, 12);
   for (const file of [...chunks, '/index.html']) {
     let source = file === root ? updated : original.get(file).toString();
