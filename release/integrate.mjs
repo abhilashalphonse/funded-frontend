@@ -1,3 +1,4 @@
+import { instantBitcoin } from "./instantBitcoin.mjs";
 import { referralAccess, updatePartnerAdmin } from "./referralAccess.mjs";
 import { integrateMaster } from "./masterRequest.mjs";
 // Temporary recovery adapter for Pages a5ed344b. Never apply this to another build.
@@ -113,7 +114,18 @@ export function integrate(original, pins) {
     }
     output.set(names.get(file).replace(version, manualRevision), Buffer.from(source));
   }
-  const updated = referralAccess(manual);
+  const referral = referralAccess(manual);
+  const referralRevision = digest(referral).slice(0,12);
+  assert.equal(referralRevision,"c6fb87d6aafc");
+  for (const file of chunks) {
+    let source = file === root ? referral : original.get(file).toString();
+    if (file === '/assets/PartnersAdmin-BNW9A3SE.js') source = updatePartnerAdmin(source);
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, referralRevision));
+    }
+    output.set(names.get(file).replace(version, referralRevision), Buffer.from(source));
+  }
+  const updated = instantBitcoin(referral);
   const revision = digest(updated).slice(0, 12);
   for (const file of [...chunks, '/index.html']) {
     let source = file === root ? updated : original.get(file).toString();
