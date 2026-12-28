@@ -1,4 +1,5 @@
 import { integratePartnerManual } from "./partnerManual.mjs";
+import { integrateReferralLanding, inviteStyles } from "./referralLanding.mjs";
 import { instantBitcoin } from "./instantBitcoin.mjs";
 import { referralAccess, updatePartnerAdmin } from "./referralAccess.mjs";
 import { integrateMaster } from "./masterRequest.mjs";
@@ -137,11 +138,22 @@ export function integrate(original, pins) {
     }
     output.set(names.get(file).replace(version, instantRevision), Buffer.from(source));
   }
-  const updated = integratePartnerManual(instant);
-  const revision = digest(updated).slice(0, 12);
+  const withdrawals = integratePartnerManual(instant);
+  const previousRevision = digest(withdrawals).slice(0, 12);
+  assert.equal(previousRevision, "3d5e24f5846f");
+  for (const file of chunks) {
+    let source = file === root ? withdrawals : original.get(file).toString();
+    if (file === '/assets/PartnersAdmin-BNW9A3SE.js') source = updatePartnerAdmin(source);
+    for (const [before, after] of names) {
+      source = source.replaceAll(before.slice(8), after.slice(8).replace(version, previousRevision));
+    }
+    output.set(names.get(file).replace(version, previousRevision), Buffer.from(source));
+  }
+  const updated = integrateReferralLanding(withdrawals);
+  const revision = digest(updated + inviteStyles).slice(0, 12);
   for (const file of [...chunks, '/index.html']) {
     let source = file === root ? updated : original.get(file).toString();
-    if (file === '/index.html') source = addStyles(source);
+    if (file === '/index.html') source = addStyles(source).replace('</head>', '<style>' + inviteStyles + '</style></head>');
     if (file === '/assets/PartnersAdmin-BNW9A3SE.js') source = updatePartnerAdmin(source);
     for (const [before, after] of names) {
       source = source.replaceAll(before.slice(8), after.slice(8).replace(version, revision));
