@@ -8,7 +8,7 @@ const files = {
   '/index.html': '<script type="module" src="/assets/index.js"></script>',
   '/assets/index.js': 'import("./admin.js"); import("./partners.js"); import("./instant.js"); import("./support.js"); /api/customer/workspace /api/payments /rules /legal/terms-and-conditions 2-Step exposure rules (V3) 50% margin cap /two-step-exposure Accept rules Review both phases',
   '/assets/admin.js': 'Command Center Trading Accounts /api/admin /overview Read-only payout history /audit?view=payout-history No owner email approval recorded',
-  '/assets/partners.js': 'instituteManagement ACG Partners Partnership management Create & Send Invitation SUPER_ADMIN aal2 /partners#institutional /partners#affiliate Partner Login partners-mobile-links partners-desktop-links /partners/portal /partners/invitations /partners/claims',
+  '/assets/partners.js': 'StudentMonitor.Record instituteManagement ACG Partners Partnership management Create & Send Invitation SUPER_ADMIN aal2 /partners#institutional /partners#affiliate Partner Login partners-mobile-links partners-desktop-links /partners/portal /partners/invitations /partners/claims',
   '/assets/instant.js': '/api/instant/catalog /api/instant/checkout ACG Rewards',
   '/assets/support.js': '/api/support/message /api/support/conversations/ /escalate humanOwned In the human support queue Talk to a person',
 };
@@ -34,4 +34,9 @@ test('the public menu adapter rejects missing or ambiguous navigation hooks', ()
   assert.throws(() => includePartners(prop + prop), /Unexpected Partners boundary/);
   assert.throws(() => addStyles('<body></body>'));
   assert.match(addStyles('<head><\/head>'), /acgp-desktop/);
+});
+
+import { extendCurrentRelease } from '../release/currentRelease.mjs';
+test('student monitor production graph cannot be skipped or replaced', () => {
+  assert.throws(() => extendCurrentRelease(new Map(), new Map()), /Unexpected live asset/);
 });

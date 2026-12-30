@@ -1,3 +1,4 @@
+import { extendCurrentRelease, deployed, livePins } from './currentRelease.mjs';
 // The source for the December 22 Pages deployment does not match Git main.
 // Recover only the approved, digest-pinned build. Stop on any source drift.
 import { execFileSync } from 'node:child_process';
@@ -30,11 +31,11 @@ if (!local) {
   execFileSync('git', ['diff', '--quiet', 'HEAD', '--', ...inputs]);
   console.log('Production recovery mode. Using the December 22 baseline, not the incomplete source tree.');
 }
-async function download(file) {
-  if (local) return readFile(local + file);
+async function download(file, base = previous, folder = local) {
+  if (folder) return readFile(folder + file);
   for (let retry = 0; ; retry++) {
     try {
-      const r = await fetch(previous + (file === '/index.html' ? '/' : file), { signal: AbortSignal.timeout(30000) });
+      const r = await fetch(base + (file === '/index.html' ? '/' : file), { signal: AbortSignal.timeout(30000) });
       if (!r.ok) throw Error(file + ' returned ' + r.status);
       return Buffer.from(await r.arrayBuffer());
     } catch (error) {
@@ -51,9 +52,11 @@ await Promise.all(Array.from({ length: 6 }, async () => {
     original.set(file, await download(file));
   }
 }));
-const output = integrate(original, pins);
+const current = new Map(await Promise.all(Object.keys(livePins).map(async file =>
+  [file, await download(file, deployed, process.argv[3] || null)])));
+const output = extendCurrentRelease(integrate(original, pins), current);
 console.log('Verified modules', verify(file => output.get(file).toString()));
 await rm('dist', { recursive: true, force: true });
 await mkdir('dist/assets', { recursive: true });
 for (const [name, content] of output) await writeFile('dist' + name, content);
-console.log('Published build directory from', previous, 'with', output.size, 'files');
+console.log('Published build directory from', deployed, 'with', output.size, 'files');
