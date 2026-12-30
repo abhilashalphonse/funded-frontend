@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 
 const files = {
   '/index.html': '<script type="module" src="/assets/index.js"></script>',
-  '/assets/index.js': 'import("./admin.js"); import("./partners.js"); import("./instant.js"); import("./support.js"); /api/customer/workspace /api/payments /rules /legal/terms-and-conditions',
+  '/assets/index.js': 'import("./admin.js"); import("./partners.js"); import("./instant.js"); import("./support.js"); /api/customer/workspace /api/payments /rules /legal/terms-and-conditions 2-Step exposure rules (V3) 50% margin cap /two-step-exposure Accept rules Review both phases',
   '/assets/admin.js': 'Command Center Trading Accounts /api/admin /overview Read-only payout history /audit?view=payout-history No owner email approval recorded',
   '/assets/partners.js': 'instituteManagement ACG Partners Partnership management Create & Send Invitation SUPER_ADMIN aal2 /partners#institutional /partners#affiliate Partner Login partners-mobile-links partners-desktop-links /partners/portal /partners/invitations /partners/claims',
   '/assets/instant.js': '/api/instant/catalog /api/instant/checkout ACG Rewards',
@@ -14,6 +14,7 @@ const files = {
 };
 test('reachability gate accepts a complete graph and rejects orphaned partner, admin, Instant and support code', () => {
   assert.equal(verify(path => files[path]).length, 5);
+  assert.throws(() => verify(path => files[path].replace('Accept rules', '')), /Missing 2-Step/);
   assert.throws(() => verify(path => files[path].replace('Partner Login', '')), /Public partner navigation/);
   for (const name of ['admin', 'partners', 'instant', 'support']) {
     assert.throws(() => verify(path => files[path].replace('import("./' + name + '.js");', '')), /Release blocked/);

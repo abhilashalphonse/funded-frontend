@@ -1,3 +1,4 @@
+import { integrateTwoStep } from "./twoStep.mjs";
 import { integratePartnerManual } from "./partnerManual.mjs";
 import { instantBitcoin } from "./instantBitcoin.mjs";
 import { referralAccess, updatePartnerAdmin } from "./referralAccess.mjs";
@@ -137,7 +138,7 @@ export function integrate(original, pins) {
     }
     output.set(names.get(file).replace(version, instantRevision), Buffer.from(source));
   }
-  const updated = integratePartnerManual(instant);
+  const updated = integrateTwoStep(integratePartnerManual(instant));
   const revision = digest(updated).slice(0, 12);
   for (const file of [...chunks, '/index.html']) {
     let source = file === root ? updated : original.get(file).toString();

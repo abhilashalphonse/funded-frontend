@@ -24,6 +24,7 @@ export function verify(read) {
   assert(js.size, 'Missing app entry');
   const text = [...js.values()].join('\n');
   const required = {
+    '2-Step': ['2-Step exposure rules (V3)', '50% margin cap', '/two-step-exposure', 'Accept rules', 'Review both phases'],
     'Partner administration': ['instituteManagement', 'ACG Partners', 'Partnership management', 'Create & Send Invitation', 'SUPER_ADMIN', 'aal2'],
     'Public partner navigation': ['/partners#institutional', '/partners#affiliate', 'Partner Login', 'partners-mobile-links', 'partners-desktop-links'],
     'Partner portal': ['/partners/portal', '/partners/invitations', '/partners/claims'],
