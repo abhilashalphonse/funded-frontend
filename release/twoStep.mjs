@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 
 export const rows = [
-  ['2-Step exposure rules (V3)', 'These rules apply to both phases of retail and institutional 2-Step Challenges issued under V3. For an existing challenge, review the notice on your dashboard. The change applies only after you accept and ACG Trader confirms there are no open positions or pending orders. Your current rules continue until activation. Earlier trades and results stay unchanged.'],
+  ['2-Step exposure rules (V3)', 'V3 applies to both phases of retail and institutional 2-Step Challenges and the Master accounts approved from them. If you agree to V3 terms covering Master, the limits apply from your first Master trade. Otherwise, your dashboard will show a separate notice. These rules do not apply to 1-Step, Instant or Free Trial accounts.'],
+  ['Existing Challenges and Masters', 'Review the notice for each eligible account. Your current rules continue until you accept and ACG Trader confirms there are no open positions or pending orders. Accepting for an existing Master covers that account only. Earlier trades, results and payout terms stay unchanged.'],
   ['Gold and FX', 'Under V3, XAUUSD (gold) has maximum leverage of 1:25. FX remains at up to 1:100. Other instruments keep their standard limits. Lower account or instrument limits still apply.'],
   ['50% margin cap', 'When adding exposure, total used margin after the order must be at most 50% of projected equity. At $5,000 projected equity, the limit is $2,500. With $1,800 already in use, up to $700 remains. The platform checks pending orders at placement and again when triggered. At execution, trading costs and the opening price spread can reduce equity.'],
-  ['If you reach the cap', 'An order above the cap is rejected. This alone does not fail your challenge or close positions. You can still reduce or close positions. The 3% net floating loss level, measured against the starting balance, is monitored only. It adds no breach or pause. Your daily loss, maximum loss and stop-loss rules stay the same.'],
+  ['If you reach the cap', 'An order above the cap is rejected. This alone does not fail your Challenge or Master account or close positions. You can still reduce or close positions. The 3% net floating loss level, measured against the starting balance, is monitored only. It adds no breach or pause. Your daily loss, maximum loss and stop-loss rules stay the same.'],
 ];
 
 export function TwoStepNotice({ React, base, token, id }) {
@@ -43,14 +44,16 @@ export function TwoStepNotice({ React, base, token, id }) {
   const button = (text, run, disabled = false) => h('button', { type:'button', onClick:run, disabled:disabled || busy,
     style:{ background:'#f2f5f7',color:'#101923',padding:'9px 15px',borderRadius:8,fontWeight:600,opacity:disabled||busy ? 0.55 : 1 } }, text);
   return h('section', { 'aria-label':'2-Step exposure rules', style:{padding:18,marginBottom:16,border:'1px solid #394550',borderRadius:14,background:'#131a22',color:'#e4ebf2',fontSize:14,lineHeight:1.55} },
-    h('strong',null,'2-Step exposure rules · ' + id),
+    h('strong',null,(data?.scope === 'MASTER' ? '2-Step Master exposure rules · ' : '2-Step exposure rules · ') + id),
     h('a',{href:'/rules#execution',style:{marginLeft:12,textDecoration:'underline',color:'#93d4ff'}},'Read rules'),
     error ? h('div',{role:'alert'},'Unable to verify the current rules. ',button('Check again',()=>load())) :
     data?.status === 'ACTIVE' ? h('div',null,'V3 active · Gold up to 1:25 · Total used margin up to 50% of projected equity') :
     data?.status === 'WAITING' ? h('div',{role:'status'},'Activation pending. Your current rules continue until the account has no positions or pending orders and ACG Trader confirms the switch. ',button('Refresh',()=>load())) :
     data?.status === 'NOTICE' && data.noticeId && h(React.Fragment,null,
       h('p',{style:{margin:'10px 0'}},data.notice),
-      h('label',{style:{display:'block',marginBottom:12}},h('input',{type:'checkbox',checked,disabled:busy,onChange:e=>check(e.target.checked)}),' I accept these rules for this challenge and its remaining phases.'),
+      h('label',{style:{display:'block',marginBottom:12}},h('input',{type:'checkbox',checked,disabled:busy,onChange:e=>check(e.target.checked)}),data.scope === 'MASTER'
+        ? ' I accept these rules for this Master account.'
+        : ' I accept these rules for the remaining phases of this 2-Step Challenge and the Master account I receive if approved.'),
       button(busy?'Saving…':'Accept rules',()=>checked && load(data),!checked)));
 }
 
@@ -62,12 +65,12 @@ export function integrateTwoStep(source) {
   const leverage = '(0,J.jsx)(Ub,{title:`Leverage`,children:`The standard ceilings';
   insert(leverage, rows.map(([title,children])=>'(0,J.jsx)(Ub,'+JSON.stringify({title,children})+'),').join('') +
     '(0,J.jsx)(Ub,{title:`Standard leverage`,children:`Except for V3 gold above, the standard ceilings');
-  const disclosure = '(0,J.jsx)(`a`,{href:`/rules#execution`,target:`_blank`,rel:`noopener noreferrer`,style:{display:`block`,fontSize:13,lineHeight:1.55,textDecoration:`underline`},children:`2-Step V3 rules · Gold up to 1:25 · Total used margin up to 50% of projected equity · Review both phases`})';
+  const disclosure = '(0,J.jsx)(`a`,{href:`/rules#execution`,target:`_blank`,rel:`noopener noreferrer`,style:{display:`block`,fontSize:13,lineHeight:1.55,textDecoration:`underline`},children:`2-Step V3 rules · Gold up to 1:25 · Total used margin up to 50% of projected equity · Review both phases and Master`})';
   const retail = '(0,J.jsx)(ny,{checked:b,onChange:x})';
   insert(retail,'se?.step===`2step`&&'+disclosure+','+retail);
   const claim = '(0,J.jsxs)(`label`,{className:`px-check`,children:[(0,J.jsx)(`input`,{type:`checkbox`,required:!0}),`I have read and accept the challenge rules.`]})';
   insert(claim,'_.offer?.rules?.phase2ProfitTarget!=null&&'+disclosure+','+claim);
   const overview = 'instantDailyPause:V}),g===`overview`&&B&&';
-  insert(overview,overview+'B.accountId&&B.accountMode===`CHALLENGE`&&(!B.challengeType||B.challengeType===`TWO_STEP`)&&(0,J.jsx)(TwoStepNotice,{React:q,base:U_,token:p,id:B.accountId},B.accountId),g===`overview`&&B&&');
+  insert(overview,overview+'B.accountId&&B.accountMode===`CHALLENGE`&&(!B.challengeType||B.challengeType===`TWO_STEP`)&&(0,J.jsx)(TwoStepNotice,{React:q,base:U_,token:p,id:B.accountId},B.accountId+"-"+B.status),g===`overview`&&B&&');
   return source + '\n' + TwoStepNotice.toString() + '\n';
 }
