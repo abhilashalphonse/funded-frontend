@@ -41,3 +41,18 @@ import { extendCurrentRelease } from '../release/currentRelease.mjs';
 test('student monitor production graph cannot be skipped or replaced', () => {
   assert.throws(() => extendCurrentRelease(new Map(), new Map()), /Unexpected live asset/);
 });
+
+test('2-Step checkout and institutional redemption submit the same versioned Master agreement', async () => {
+  const { integrateTwoStep, acceptedHash } = await import('../release/twoStep.mjs');
+  const anchors = ['Updated 22 December 2026', '(0,J.jsx)(Ub,{title:`Leverage`,children:`The standard ceilings',
+    'let m=u?oy.filter', 'z=!!_&&I&&b&&S!==Hv.PROCESSING', 'confirmedPrice:L,confirmedPricingVersion:',
+    '(0,J.jsx)(ny,{checked:b,onChange:x})', 'body:{offerRevision:t}',
+    '(0,J.jsxs)(`label`,{className:`px-check`,children:[(0,J.jsx)(`input`,{type:`checkbox`,required:!0}),`I have read and accept the challenge rules.`]})',
+    'instantDailyPause:V}),g===`overview`&&B&&'];
+  const output = integrateTwoStep(anchors.join('\n'));
+  assert.equal(output.split(acceptedHash).length,3);
+  assert.ok(output.includes('se?.step!==`2step`||acceptV3'));
+  assert.ok(output.includes('I accept the V3 rules for both phases and the Master'));
+  assert.ok(output.includes('including V3 for both phases and the Master'));
+  assert.throws(()=>integrateTwoStep(anchors.slice(1).join('\n')),/Unexpected 2-Step release anchor/);
+});

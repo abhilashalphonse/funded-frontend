@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 
+export const acceptedHash = 'f5a8f18bf85c5ca11b1a8f6826560aea7e5ec213a2ce473bcc7058a34f147d1c';
+
 export const rows = [
   ['2-Step exposure rules (V3)', 'V3 applies to both phases of retail and institutional 2-Step Challenges and the Master accounts approved from them. If you agree to V3 terms covering Master, the limits apply from your first Master trade. Otherwise, your dashboard will show a separate notice. These rules do not apply to 1-Step, Instant or Free Trial accounts.'],
   ['Existing Challenges and Masters', 'Review the notice for each eligible account. Your current rules continue until you accept and ACG Trader confirms there are no open positions or pending orders. Accepting for an existing Master covers that account only. Earlier trades, results and payout terms stay unchanged.'],
@@ -62,14 +64,20 @@ export function integrateTwoStep(source) {
     assert.equal(source.split(before).length,2,'Unexpected 2-Step release anchor: ' + before);
     source = source.replace(before, () => after);
   }
+  insert('Updated 22 December 2026','Updated 31 December 2026');
   const leverage = '(0,J.jsx)(Ub,{title:`Leverage`,children:`The standard ceilings';
   insert(leverage, rows.map(([title,children])=>'(0,J.jsx)(Ub,'+JSON.stringify({title,children})+'),').join('') +
     '(0,J.jsx)(Ub,{title:`Standard leverage`,children:`Except for V3 gold above, the standard ceilings');
   const disclosure = '(0,J.jsx)(`a`,{href:`/rules#execution`,target:`_blank`,rel:`noopener noreferrer`,style:{display:`block`,fontSize:13,lineHeight:1.55,textDecoration:`underline`},children:`2-Step V3 rules · Gold up to 1:25 · Total used margin up to 50% of projected equity · Review both phases and Master`})';
   const retail = '(0,J.jsx)(ny,{checked:b,onChange:x})';
-  insert(retail,'se?.step===`2step`&&'+disclosure+','+retail);
+  insert('let m=u?oy.filter', 'let [acceptV3,setAcceptV3]=(0,q.useState)(!1),m=u?oy.filter');
+  insert('z=!!_&&I&&b&&S!==Hv.PROCESSING', 'z=!!_&&I&&b&&(se?.step!==`2step`||acceptV3)&&S!==Hv.PROCESSING');
+  insert('confirmedPrice:L,confirmedPricingVersion:', '...se?.step===`2step`&&acceptV3&&{acceptedExposureHash:"'+acceptedHash+'"},confirmedPrice:L,confirmedPricingVersion:');
+  const agree = '(0,J.jsx)(ny,{checked:acceptV3,onChange:setAcceptV3,children:`I accept the V3 rules for both phases and the Master account I receive if approved.`})';
+  insert(retail,'se?.step===`2step`&&'+disclosure+',se?.step===`2step`&&'+agree+','+retail);
   const claim = '(0,J.jsxs)(`label`,{className:`px-check`,children:[(0,J.jsx)(`input`,{type:`checkbox`,required:!0}),`I have read and accept the challenge rules.`]})';
-  insert(claim,'_.offer?.rules?.phase2ProfitTarget!=null&&'+disclosure+','+claim);
+  insert('body:{offerRevision:t}', 'body:{offerRevision:t,acceptedExposureHash:"'+acceptedHash+'"}');
+  insert(claim,disclosure+','+claim.replace('I have read and accept the challenge rules.', 'I accept the challenge rules, including V3 for both phases and the Master account I receive if approved.'));
   const overview = 'instantDailyPause:V}),g===`overview`&&B&&';
   insert(overview,overview+'B.accountId&&B.accountMode===`CHALLENGE`&&(!B.challengeType||B.challengeType===`TWO_STEP`)&&(0,J.jsx)(TwoStepNotice,{React:q,base:U_,token:p,id:B.accountId},B.accountId+"-"+B.status),g===`overview`&&B&&');
   return source + '\n' + TwoStepNotice.toString() + '\n';
